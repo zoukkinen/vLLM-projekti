@@ -1,0 +1,238 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const html = fs.readFileSync("src/launcher/static/index.html", "utf8");
+const script = fs.readFileSync("src/launcher/static/app.js", "utf8");
+const catalog = JSON.parse(fs.readFileSync("config/models.json", "utf8"));
+
+async function until(condition) {
+  for (let i = 0; i < 150; i++) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.ok(condition(), "UI did not reach the expected state");
+}
+
+async function harness({ demo = false } = {}) {
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on("jsdomError", (error) => errors.push(error));
+  const dom = new JSDOM(html, { url: "http://localhost:8080", runScripts: "outside-only", virtualConsole });
+  const { window } = dom;
+  const $ = (selector) => window.document.querySelector(selector);
+  const calls = [];
+  let authenticated = false;
+  let poll;
+  let failStart = false;
+  let holdStart;
+  let holdConnections;
+  let holdLogin;
+  let state = {
+    phase: "idle", project: null, model: null, message: "Valitse ympäristö.",
+    error: null, busy: false, containers: { vllm: "created", omni: "created", comfyui: "created" },
+  };
+  window.setInterval = (callback) => { poll = callback; return 1; };
+  window.fetch = async (path, options = {}) => {
+    calls.push({ path, options });
+    const result = (data, status = 200) => ({ ok: status < 400, status, json: async () => structuredClone(data) });
+    if (path === "/api/login") {
+      if (holdLogin) await holdLogin;
+      if (JSON.parse(options.body).password !== "local-test-password") return result({ detail: "Virheellinen salasana." }, 401);
+      authenticated = true;
+      return result({ csrf: "test-csrf" });
+    }
+    if (!authenticated) return result({ detail: "Kirjaudu sisään." }, 401);
+    if (path === "/api/session") return result({ csrf: "test-csrf" });
+    if (path === "/api/catalog") return result({ models: catalog, hf_token_set: false, demo });
+    if (path === "/api/status") return result(state);
+    if (path === "/api/start") {
+      if (holdStart) await holdStart;
+      if (failStart) throw new Error("Testin verkkovirhe");
+      const body = JSON.parse(options.body);
+      const model = body.custom_repo
+        ? { name: body.custom_repo, repo: body.custom_repo }
+        : catalog[body.project].find((model) => model.id === body.model_id);
+      state = { ...state, phase: "downloading", project: body.project, model, busy: true, message: "Ladataan…" };
+      return result({ accepted: true }, 202);
+    }
+    if (path === "/api/stop") {
+      state = { ...state, phase: "idle", project: null, model: null, busy: false };
+      return result({ accepted: true }, 202);
+    }
+    if (path === "/api/connections") {
+      if (holdConnections) await holdConnections;
+      return result(Object.fromEntries(
+        Object.keys(catalog).map((p) => [p, { key: `test-key-${p}`, path: p === "comfyui" ? "/comfy/" : "/v1" }]),
+      ));
+    }
+    if (path.startsWith("/api/logs/")) return result({ logs: "<script>untrusted log</script>" });
+    if (path === "/api/logout") { authenticated = false; return result({ ok: true }); }
+    throw new Error(`Unexpected request: ${path}`);
+  };
+  window.eval(script);
+  await until(() => calls.some((call) => call.path === "/api/session"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  return {
+    $, window, dom, calls, errors,
+    get state() { return state; },
+    set state(value) { state = value; },
+    set failStart(value) { failStart = value; },
+    set holdStart(value) { holdStart = value; },
+    set holdConnections(value) { holdConnections = value; },
+    set holdLogin(value) { holdLogin = value; },
+    async tick() { await poll(); },
+    change(selector, value) {
+      $(selector).value = value;
+      $(selector).dispatchEvent(new window.Event("change", { bubbles: true }));
+    },
+    async login() {
+      $("#password").value = "local-test-password";
+      $("#login-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      await until(() => !$("#studio").hidden && $("#phase").textContent === "Valmiina kokeiluun");
+    },
+  };
+}
+
+test("wrong password stays on login; successful login shows three environments", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close());
+  h.$("#password").value = "wrong";
+  h.$("#login-form").dispatchEvent(new h.window.Event("submit", { cancelable: true }));
+  await until(() => !h.$("#feedback").hidden);
+  assert.match(h.$("#feedback").textContent, /Virheellinen salasana/);
+  assert.equal(h.$("#studio").hidden, true);
+  await h.login();
+  assert.equal(h.window.document.querySelectorAll(".card").length, 3);
+  assert.equal(h.$("#password").value, "");
+  assert.equal(h.$("#stop").disabled, true);
+  assert.equal(h.$("#feedback").hidden, true);
+  assert.equal(h.errors.length, 0);
+});
+
+test("custom model is required; busy transition blocks duplicate start and stop", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  h.change("#model-vllm", "custom");
+  const input = h.$("[data-project=vllm] .custom-model");
+  assert.equal(input.hidden, false);
+  assert.equal(input.required, true);
+  h.$("[data-project=vllm] .start").click();
+  assert.equal(h.calls.filter((call) => call.path === "/api/start").length, 0);
+  input.value = "Qwen/custom-model";
+  let release;
+  h.holdStart = new Promise((resolve) => { release = resolve; });
+  h.$("[data-project=vllm] .start").click();
+  h.$("[data-project=omni] .start").click();
+  assert.equal(h.calls.filter((call) => call.path === "/api/start").length, 1);
+  assert.equal(h.$("#stop").disabled, true);
+  release();
+  await until(() => h.$("#phase").textContent === "Ladataan");
+  assert.ok([...h.window.document.querySelectorAll(".start")].every((button) => button.disabled));
+  const request = h.calls.find((call) => call.path === "/api/start");
+  assert.equal(JSON.parse(request.options.body).custom_repo, "Qwen/custom-model");
+  assert.equal(request.options.headers["X-CSRF-Token"], "test-csrf");
+  h.state = { ...h.state, phase: "ready", busy: false, containers: { vllm: "running", omni: "exited", comfyui: "exited" } };
+  await h.tick();
+  assert.equal(h.$("[data-project=vllm]").classList.contains("active"), true);
+  assert.equal(h.$("[data-project=omni] .start").disabled, false);
+});
+
+test("API examples use the active model, distinct keys, and real line breaks", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  h.state = { ...h.state, phase: "ready", project: "vllm", model: { name: "My model", repo: "my/model" }, containers: { vllm: "running" } };
+  await h.tick();
+  h.$("#show-connections").click();
+  await until(() => !h.$("#connections").hidden);
+  assert.equal(h.$("#api-url").value, "http://localhost:8080/v1");
+  assert.equal(h.$("#api-key").value, "test-key-vllm");
+  assert.match(h.$("#example").textContent, /my\/model/);
+  assert.ok(h.$("#example").textContent.includes("\\\n"));
+  assert.ok(!h.$("#example").textContent.includes("\\n"));
+  h.change("#connection-project", "omni");
+  assert.equal(h.$("#api-key").value, "test-key-omni");
+  assert.match(h.$("#example").textContent, /images\/generations/);
+  h.change("#connection-project", "comfyui");
+  assert.equal(h.$("#api-url").value, "http://localhost:8080/comfy/");
+  assert.match(h.$("#example").textContent, /comfy\/system_stats/);
+});
+
+test("errors and logs render as text; logout clears connection details and logs", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  h.state = { ...h.state, phase: "error", error: "<img src=x onerror=alert(1)>" };
+  await h.tick();
+  assert.equal(h.$("#status-error").children.length, 0);
+  h.$("#refresh-logs").click();
+  await until(() => h.$("#log-output").textContent.includes("untrusted log"));
+  assert.equal(h.$("#log-output").children.length, 0);
+  h.$("#show-connections").click();
+  await until(() => h.$("#api-key").value.length > 0);
+  h.$("#logout").click();
+  await until(() => !h.$("#login-view").hidden);
+  assert.equal(h.$("#studio").hidden, true);
+  assert.equal(h.$("#api-key").value, "");
+  assert.equal(h.$("#api-url").value, "");
+  assert.equal(h.$("#example").textContent, "");
+  assert.ok(!h.$("#log-output").textContent.includes("untrusted log"));
+});
+
+test("failed start restores controls for retry", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  h.failStart = true;
+  h.$("[data-project=vllm] .start").click();
+  await until(() => !h.$("#feedback").hidden);
+  assert.equal(h.$("[data-project=vllm] .start").disabled, false);
+  h.failStart = false;
+  h.$("[data-project=vllm] .start").click();
+  await until(() => h.$("#phase").textContent === "Ladataan");
+});
+
+test("demo is clearly marked and never advertises a working ComfyUI editor", async (t) => {
+  const h = await harness({ demo: true }); t.after(() => h.dom.window.close()); await h.login();
+  assert.equal(h.$("#demo-notice").hidden, false);
+  assert.equal(h.$("#hf-warning").hidden, true);
+  h.state = { ...h.state, phase: "ready", project: "comfyui", model: catalog.comfyui[0], containers: { comfyui: "running" } };
+  await h.tick();
+  assert.equal(h.$("#open-comfy").hidden, true);
+  assert.equal(h.$("#comfy-demo-note").hidden, false);
+});
+
+test("real ComfyUI ready state exposes editor link and stop returns to idle", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  h.state = { ...h.state, phase: "ready", project: "comfyui", model: catalog.comfyui[0], containers: { comfyui: "running" } };
+  await h.tick();
+  assert.equal(h.$("#open-comfy").hidden, false);
+  assert.equal(h.$("#open-comfy").getAttribute("href"), "/comfy/");
+  assert.equal(h.$("#demo-notice").hidden, true);
+  h.$("#stop").click();
+  await until(() => h.$("#phase").textContent === "Valmiina kokeiluun");
+  assert.equal(h.$("#open-comfy").hidden, true);
+});
+
+test("connection response arriving after logout cannot restore API keys", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  let release;
+  h.holdConnections = new Promise((resolve) => { release = resolve; });
+  h.$("#show-connections").click();
+  h.$("#logout").click();
+  await until(() => !h.$("#login-view").hidden);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(h.$("#api-key").value, "");
+  assert.equal(h.$("#api-url").value, "");
+  assert.equal(h.$("#connections").hidden, true);
+});
+
+test("repeated login submission sends only one request while pending", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close());
+  let release;
+  h.holdLogin = new Promise((resolve) => { release = resolve; });
+  h.$("#password").value = "local-test-password";
+  for (let i = 0; i < 3; i++) {
+    h.$("#login-form").dispatchEvent(new h.window.Event("submit", { cancelable: true }));
+  }
+  assert.equal(h.calls.filter((call) => call.path === "/api/login").length, 1);
+  assert.equal(h.$("#login-form button").disabled, true);
+  release();
+  await until(() => !h.$("#studio").hidden);
+  await until(() => !h.$("#login-form button").disabled);
+});

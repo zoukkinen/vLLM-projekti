@@ -1,0 +1,99 @@
+import hashlib
+import hmac
+import json
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+
+PROJECTS = ("vllm", "omni", "comfyui")
+LABEL = "fi.gpu-starter.managed"
+
+
+@dataclass
+class Settings:
+    password: str
+    api_key: str
+    session_secret: str
+    hf_token: str = ""
+    data_dir: Path = Path("/data")
+    hf_dir: Path = Path("/hf")
+    comfy_dir: Path = Path("/comfy-models")
+    catalog_path: Path = Path("config/models.json")
+    network: str = "gpu-starter"
+    vllm_image: str = "vllm/vllm-openai:v0.30.0"
+    omni_image: str = "vllm/vllm-omni:v0.30.0"
+    comfy_image: str = "gpu-starter-comfyui:local"
+    start_timeout: int = 1800
+    max_model_len: int = 8192
+    gpu_memory_utilization: float = 0.9
+    session_secure: bool = False
+    demo_mode: bool = False
+
+    @classmethod
+    def from_env(cls):
+        settings = cls(
+            password=os.environ.get("ADMIN_PASSWORD", ""),
+            api_key=os.environ.get("API_KEY", ""),
+            session_secret=os.environ.get("SESSION_SECRET", ""),
+            hf_token=os.environ.get("HF_TOKEN", ""),
+            catalog_path=Path(os.environ.get("CATALOG_PATH", "config/models.json")),
+            network=os.environ.get("NETWORK_NAME", "gpu-starter"),
+            vllm_image=os.environ.get("VLLM_IMAGE", cls.vllm_image),
+            omni_image=os.environ.get("OMNI_IMAGE", cls.omni_image),
+            comfy_image=os.environ.get("COMFY_IMAGE", cls.comfy_image),
+            start_timeout=int(os.environ.get("START_TIMEOUT", "1800")),
+            max_model_len=int(os.environ.get("MAX_MODEL_LEN", "8192")),
+            gpu_memory_utilization=float(os.environ.get("GPU_MEMORY_UTILIZATION", ".9")),
+            session_secure=os.environ.get("SESSION_SECURE", "false").lower() == "true",
+            demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
+        )
+        if min(len(settings.password), len(settings.api_key), len(settings.session_secret)) < 16:
+            raise ValueError("ADMIN_PASSWORD, API_KEY ja SESSION_SECRET: vähintään 16 merkkiä.")
+        if not 0.1 <= settings.gpu_memory_utilization <= 0.95:
+            raise ValueError("GPU_MEMORY_UTILIZATION: sallittu väli 0.1–0.95.")
+        if settings.start_timeout < 30 or settings.max_model_len < 128:
+            raise ValueError("START_TIMEOUT tai MAX_MODEL_LEN on liian pieni.")
+        return settings
+
+    def key_for(self, project):
+        return "gpu-" + hmac.new(self.api_key.encode(), project.encode(), hashlib.sha256).hexdigest()
+
+    def redact(self, message):
+        value = str(message)
+        for secret in (self.password, self.api_key, self.session_secret, self.hf_token,
+                       *(self.key_for(p) for p in PROJECTS)):
+            if secret:
+                value = value.replace(secret, "[salattu]")
+        return value
+
+
+def load_catalog(path):
+    catalog = json.loads(Path(path).read_text())
+    if set(catalog) != set(PROJECTS) or any(not catalog[p] for p in PROJECTS):
+        raise ValueError("Malliluettelossa pitää olla kolme ympäristöä.")
+    for project, models in catalog.items():
+        ids = set()
+        for model in models:
+            if model["id"] in ids:
+                raise ValueError("Mallin id toistuu.")
+            ids.add(model["id"])
+            if project != "comfyui":
+                validate_repo(model["repo"])
+            else:
+                for file in model["files"]:
+                    validate_repo(file["repo"])
+                    for key in ("file", "target"):
+                        path = Path(file[key])
+                        if path.is_absolute() or ".." in path.parts or "\\" in str(path):
+                            raise ValueError("Mallipolun pitää olla suhteellinen.")
+    return catalog
+
+
+def validate_repo(repo):
+    if not isinstance(repo, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo, re.ASCII):
+        raise ValueError("Anna Hugging Face -malli muodossa organisaatio/malli.")
+    if any(part.startswith(("-", ".")) or ".." in part for part in repo.split("/")):
+        raise ValueError("Virheellinen mallitunniste.")
+    return repo

@@ -1,0 +1,80 @@
+# Asennuksen ylläpito ja vianmääritys
+
+## Mitä asennin muuttaa?
+
+`install.sh` on tarkoitettu erilliselle Ubuntu LTS -testipalvelimelle. Se tarvitsee root-oikeudet. Se kopioi projektin oletuksena `/opt/gpu-starter`-hakemistoon, luo `.env`-tiedoston oikeuksin `0600`, asentaa puuttuvan Docker Enginen virallisesta apt-lähteestä sekä NVIDIA Container Toolkitin NVIDIA:n apt-lähteestä.
+
+Olemassa olevaa Docker-asennusta käytetään, jos Engine ja Compose ovat toimivia. Ristiriitaisia paketteja ei poisteta automaattisesti. Jos NVIDIA-runtime ei ole käytössä, asennin varmuuskopioi olemassa olevan `/etc/docker/daemon.json`-tiedoston, määrittää runtimen ja käynnistää Dockerin uudelleen. Tämä voi vaikuttaa palvelimen muihin kontteihin. GPU-ajuria ei asenneta tai päivitetä.
+
+Seuraavaksi asennin testaa GPU:n näkyvyyden CUDA-kontissa, rakentaa hallinnan ja ComfyUI:n, lataa vLLM- ja Omni-imaget sekä luo kolme GPU-konttia. GPU-kontit jäävät pysäytetyiksi. Vain hallintakontti käynnistyy automaattisesti palvelimen uudelleenkäynnistyksessä.
+
+Uudelleenajo asennuskansiosta säilyttää `.env`-asetukset. Jos hallinta on jo käynnissä, pysäytä ensin GPU-ympäristö käyttöliittymästä ja hallinta komennolla `docker compose stop launcher`; muutoin ohjaimen lukko estää valmistelevan prosessin. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota.
+
+## Portit ja tunnukset
+
+Vain hallintakontin `8080` julkaistaan palvelimen porttiin `HTTP_PORT`, oletuksena 80. GPU-konteilla ei ole julkaistuja host-portteja. Sekä `/v1/` että `/comfy/` kulkevat hallinnan kautta.
+
+- Hallinnan salasana: `.env` → `ADMIN_PASSWORD`.
+- API-avainten pääsalaisuus: `API_KEY`. Hallinta johtaa tästä eri avaimet vLLM:lle, Omnille ja ComfyUI:lle.
+- Istuntojen allekirjoitus: `SESSION_SECRET`; istunto kestää kahdeksan tuntia.
+- Hugging Face -tunnus: `HF_TOKEN`, vain lataamiseen ja mallikontille, ei selaimelle.
+
+Salasanan vaihtaminen mitätöi aiemmat kirjautumisistunnot. `API_KEY`-arvon vaihtaminen vaihtaa kaikki kolme API-avainta. Luo satunnainen arvo esimerkiksi `openssl rand -hex 32` -komennolla. Käynnistä hallinta uudelleen asetuksen muuttamisen jälkeen:
+
+```bash
+cd /opt/gpu-starter
+sudo docker compose up -d --force-recreate launcher
+```
+
+Uudelleen käynnistyvä ohjain pysäyttää hallitsemansa GPU-kontit alkutilan varmistamiseksi. Se ei jatka viimeistä mallia automaattisesti. Salaisuuksia ei tallenneta `last-run.json`-tiedostoon eikä niitä tulosteta käyttöliittymän lokiin.
+
+Portin 80 HTTP-yhteys ei salaa salasanaa, evästettä, API-avainta tai sisältöä. Käytä UpCloudin palomuurilla rajattua yksityisverkkoa, SSH-tunnelia tai HTTPS-välityspalvelinta. Dockerin julkaistu portti voi ohittaa UFW:n säännöt. HTTPS:n takana aseta `SESSION_SECURE=true`; säilytä Host-otsake ja välitä WebSocket-yhteydet.
+
+SSH-käytössä aseta `BIND_ADDRESS=127.0.0.1`, luo kontti uudelleen ja avaa työasemalta:
+
+```bash
+ssh -L 8080:127.0.0.1:80 ubuntu@PALVELIMEN-IP
+```
+
+Hallinta avautuu osoitteessa `http://localhost:8080`. Tunnelin pitää olla auki myös sovelluksen API-pyyntöjen aikana.
+
+## Mallinvaihto ja virhetilanteet
+
+Ohjain ottaa yhden toiminnon kerrallaan vastaan. Samanaikainen toinen käynnistys palauttaa HTTP 409:n. Se pysäyttää kaikki kolme hallitsemaansa GPU-konttia ennen latausta tai käynnistystä. Pysäytyksen epäonnistuessa vaihto keskeytyy. Vain hallinnan omalla labelilla merkityt kontit kelpaavat hallittaviksi.
+
+Vaiheet ovat `stopping → downloading → starting → ready`. Käyttövalmius edellyttää mallipalvelun HTTP-tarkistuksen onnistumista. API palauttaa 503:n, kun sopivaa ympäristöä ei ole valmiina. Aikaraja koskee käynnistystä, ei edeltävää latausta. Epäonnistunut käynnistys pysäyttää uuden kontin; edellistä mallia ei palauteta automaattisesti.
+
+Pitkän latauksen aikana uutta toimintoa tai peruutusta ei hyväksytä. Latauksen voi katkaista ylläpitotilanteessa pysäyttämällä hallintakontin. Sen jälkeen pysäytä myös GPU-kontit. Hugging Face -välimuisti mahdollistaa osittaisten latausten jatkamisen kirjaston tukemalla tavalla.
+
+```bash
+sudo docker compose logs --tail=100 launcher
+sudo docker logs --tail=100 gpu-starter-vllm
+sudo docker logs --tail=100 gpu-starter-omni
+sudo docker logs --tail=100 gpu-starter-comfyui
+nvidia-smi
+df -h
+```
+
+Poikkeustilanteessa pysäytä kaikki ilman hallintaa:
+
+```bash
+sudo docker compose stop launcher
+sudo docker stop gpu-starter-vllm gpu-starter-omni gpu-starter-comfyui
+```
+
+`docker compose down` pysäyttää vain Compose-hallinnan. SDK:lla luodut GPU-kontit täytyy pysäyttää erikseen. Älä käynnistä niitä käsin normaaliajossa, koska silloin ohjaimen sarjoitus voidaan ohittaa. Muut palvelimen GPU-prosessit eivät kuulu tähän hallintaan.
+
+## Pysyvät tiedot ja päivitys
+
+Docker-volumet ovat `gpu-starter-state`, `gpu-starter-hf`, `gpu-starter-comfy-models`, `gpu-starter-comfy-input`, `gpu-starter-comfy-output` ja `gpu-starter-comfy-user`. Mallivälimuisti ja ComfyUI-mallit voivat sisältää saman painotiedoston erillisinä kopioina; varaa levytila molemmille. Valittu malli ei poista aiempia malleja levyltä.
+
+Varmuuskopioi `.env`, `config/models.json`, state ja ComfyUI:n input/output/user-volumet ennen päivitystä. Pysäytä ympäristöt, päivitä lähdetiedostot hallitusti ja säilytä paikallinen `.env`. Rakenna uudelleen:
+
+```bash
+sudo docker compose --profile build build
+sudo docker compose up -d --force-recreate launcher
+```
+
+Mallipalveluimagejen muuttaminen `.env`:ssä vaikuttaa seuraavaan käynnistykseen; puuttuva image ladataan automaattisesti. Lukitse varmennettu image digestillä, kun GPU-testi onnistuu. Mallin todellinen Hugging Face -commit ja käytetty image-ID kirjautuvat viimeisestä onnistuneesta ajosta state-volumen `last-run.json`-tiedostoon. `main`-revisio voi vaihtua seuraavassa latauksessa; määritä luetteloon commit toistettavaa ajoa varten.
+
+Hallintakontin Docker-socket antaa käytännössä root-valtuudet palvelimelle. Tämä on yhden ylläpitäjän testityökalu, ei monikäyttäjäpalvelu. Älä anna epäluotetuille käyttäjille hallinnan salasanaa tai oikeutta muokata malliluetteloa, kontti-imageja tai asennuspakettia.

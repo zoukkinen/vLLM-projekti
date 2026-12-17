@@ -1,0 +1,33 @@
+name: gpu-starter-cpu
+services:
+  launcher:
+    build:
+      context: .
+      dockerfile: containers/launcher.Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      DEMO_MODE: "true"
+      PYTHONUNBUFFERED: "1"
+      HF_HUB_DISABLE_XET: "1"
+      HF_TOKEN: ""
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:8080"
+    volumes:
+      - state:/data
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  state:
+    name: gpu-starter-cpu-state

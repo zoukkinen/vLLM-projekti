@@ -1,0 +1,38 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: npm ci
+      - run: npm run test:ui
+      - run: bash -n install.sh scripts/package.sh scripts/publish.sh
+      - run: shellcheck install.sh scripts/package.sh scripts/publish.sh
+      - run: node --check src/launcher/static/app.js
+      - run: cp .env.example .env && docker compose --profile build config --quiet
+      - run: docker compose -f compose.cpu.yaml config --quiet
+      - run: bash scripts/package.sh
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-browser.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/check_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-results
+          path: test-results/browser/
