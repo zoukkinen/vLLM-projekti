@@ -81,6 +81,25 @@
           <p class="muted" data-i18n="safe_keys">Only the running environment responds. Keys are specific to each environment. Share them only with trusted apps.</p>
         </div>
       </section>
+      <section id="updates-panel" class="connection-panel" aria-labelledby="updates-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="updates-title" data-i18n="software_updates">Software updates</h2>
+            <p id="installed-version" class="muted"></p>
+          </div>
+          <button id="check-updates" type="button" class="secondary" data-i18n="check_updates" disabled>Check for updates</button>
+        </div>
+        <p id="updates-availability" class="muted" role="status"></p>
+        <div id="update-release" hidden>
+          <p id="update-version"></p>
+          <a id="update-release-link" target="_blank" rel="noopener noreferrer" data-i18n="release_on_github" hidden>Open release on GitHub</a>
+          <pre id="update-release-notes" hidden></pre>
+          <p id="update-blocked" class="muted"></p>
+          <button id="install-update" type="button" data-i18n="install_update" disabled>Install update</button>
+        </div>
+        <p id="update-result" role="status"></p>
+        <p id="update-error" class="error" role="alert" hidden></p>
+      </section>
       <details class="logs"><summary data-i18n="service_logs">Service logs and diagnostics</summary><div class="log-controls"><label for="log-project" data-i18n="environment">Environment</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet" data-i18n="refresh_logs">Refresh logs</button></div><pre id="log-output" data-i18n="log_prompt">Select an environment and refresh the logs.</pre></details>
       <p class="muted footnote" data-i18n="download_footnote">The first download may take a while. Stored models start from the cache. Wait for the current operation to finish before starting another.</p>
     </div>

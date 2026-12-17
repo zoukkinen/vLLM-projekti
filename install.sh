@@ -151,6 +151,9 @@ if [[ $package_dir != "$install_dir" ]]; then
         cp -R "$package_dir/$entry" "$install_dir/"
     done
     cp "$package_dir/install.sh" "$install_dir/"
+    if [[ -f $package_dir/release.json ]]; then
+        install -m 0644 "$package_dir/release.json" "$install_dir/"
+    fi
     # Preserve existing local .env settings without printing them.
     if ! $from_cpu_test && [[ -f $package_dir/.env && -z $source_url ]]; then
         install -m 0600 "$package_dir/.env" "$install_dir/.env"

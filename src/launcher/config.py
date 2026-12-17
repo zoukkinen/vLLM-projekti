@@ -31,6 +31,7 @@ class Settings:
     gpu_memory_utilization: float = 0.9
     session_secure: bool = False
     demo_mode: bool = False
+    updater_enabled: bool = False
 
     @classmethod
     def from_env(cls):
@@ -50,6 +51,7 @@ class Settings:
             gpu_memory_utilization=float(os.environ.get("GPU_MEMORY_UTILIZATION", ".9")),
             session_secure=os.environ.get("SESSION_SECURE", "false").lower() == "true",
             demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
+            updater_enabled=os.environ.get("GPU_STUDIO_UPDATER") == "1",
         )
         if min(len(settings.password), len(settings.api_key), len(settings.session_secret)) < 16:
             raise ValueError("ADMIN_PASSWORD, API_KEY and SESSION_SECRET must be at least 16 characters long.")

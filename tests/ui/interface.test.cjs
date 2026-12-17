@@ -16,7 +16,7 @@ async function until(condition) {
   assert.ok(condition(), "UI did not reach the expected state");
 }
 
-async function harness({ demo = false, savedLanguage } = {}) {
+async function harness({ demo = false, savedLanguage, updater = false, job = null } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => errors.push(error));
@@ -30,6 +30,19 @@ async function harness({ demo = false, savedLanguage } = {}) {
   let holdStart;
   let holdConnections;
   let holdLogin;
+  const update = {
+    available: updater,
+    configured: updater,
+    installed: { version: "v0.1.0-alpha.7", commit: "a".repeat(40) },
+    job,
+  };
+  let release = {
+    version: "v0.1.0-alpha.8",
+    url: "https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.8",
+    notes: "<script>Not HTML</script>",
+  };
+  let failUpdateStatus = false;
+  let failUpdateCheck = false;
   const storage = {
     available: true, automatic: false, removed: [], unknown_comfy_bytes: 0,
     volumes: [{ labels: ["Hugging Face", "ComfyUI"], free: 8 * 1024 ** 3, total: 32 * 1024 ** 3, models: 4 * 1024 ** 3 }],
@@ -56,6 +69,18 @@ async function harness({ demo = false, savedLanguage } = {}) {
     if (path === "/api/session") return result({ csrf: "test-csrf" });
     if (path === "/api/catalog") return result({ models: catalog, hf_token_set: false, demo });
     if (path === "/api/status") return result(state);
+    if (path === "/api/updates/status") {
+      if (failUpdateStatus) throw new Error("Dashboard is restarting");
+      return result(update);
+    }
+    if (path === "/api/updates/check") {
+      if (failUpdateCheck) return result({ error_key: "request_failed", detail: "Check failed." }, 502);
+      return result({ ...update, release });
+    }
+    if (path === "/api/updates") {
+      update.job = { id: "job1", version: JSON.parse(options.body).version, phase: "queued", busy: true };
+      return result(update, 202);
+    }
     if (path === "/api/storage") return result(storage);
     if (path === "/api/storage/estimate") return result({
       download_bytes: 9 * 1024 ** 3, copy_bytes: 0, shortage_bytes: 11 * 1024 ** 3, candidates: [],
@@ -97,13 +122,16 @@ async function harness({ demo = false, savedLanguage } = {}) {
   await until(() => calls.some((call) => call.path === "/api/session"));
   await new Promise((resolve) => setTimeout(resolve, 10));
   return {
-    $, window, dom, calls, errors,
+    $, window, dom, calls, errors, update,
     get state() { return state; },
     set state(value) { state = value; },
     set failStart(value) { failStart = value; },
     set holdStart(value) { holdStart = value; },
     set holdConnections(value) { holdConnections = value; },
     set holdLogin(value) { holdLogin = value; },
+    set release(value) { release = value; },
+    set failUpdateStatus(value) { failUpdateStatus = value; },
+    set failUpdateCheck(value) { failUpdateCheck = value; },
     async tick() { await poll(); },
     change(selector, value) {
       $(selector).value = value;
@@ -175,6 +203,78 @@ test("wrong password stays on login; successful login shows three environments",
   assert.equal(h.$("#stop").disabled, true);
   assert.equal(h.$("#feedback").hidden, true);
   assert.equal(h.errors.length, 0);
+});
+
+test("update checking is authenticated and safely renders release notes and links", async (t) => {
+  const h = await harness({ updater: true });
+  t.after(() => h.dom.window.close());
+  assert.equal(h.$("#studio").hidden, true);
+  assert.ok(!h.calls.some((call) => call.path.startsWith("/api/updates")));
+  await h.login();
+  await until(() => !h.$("#check-updates").disabled);
+  h.$("#check-updates").click();
+  await until(() => !h.$("#update-release").hidden);
+  const check = h.calls.find((call) => call.path === "/api/updates/check");
+  assert.equal(check.options.method, "POST");
+  assert.equal(check.options.headers["X-CSRF-Token"], "test-csrf");
+  assert.match(h.$("#installed-version").textContent, /v0.1.0-alpha.7/);
+  assert.equal(h.$("#update-release-notes").textContent, "<script>Not HTML</script>");
+  assert.equal(h.$("#update-release-notes").children.length, 0);
+  assert.match(h.$("#update-release-link").href, /^https:\/\/github\.com\//);
+  h.release = { version: "v0.1.0-alpha.9", url: "https://github.com@bad.example/", notes: "Other release" };
+  h.$("#check-updates").click();
+  await until(() => h.$("#update-release-notes").textContent === "Other release");
+  assert.equal(h.$("#update-release-link").hidden, true);
+  assert.equal(h.$("#update-release-link").hasAttribute("href"), false);
+  h.failUpdateCheck = true;
+  h.$("#check-updates").click();
+  await until(() => !h.$("#update-error").hidden);
+  assert.match(h.$("#installed-version").textContent, /v0.1.0-alpha.7/);
+  assert.match(h.$("#update-version").textContent, /v0.1.0-alpha.9/);
+  h.$("#logout").click();
+  await until(() => h.$("#studio").hidden);
+  assert.equal(h.$("#update-release-notes").textContent, "");
+});
+
+test("installation needs a stopped model and confirmation; reconnected dashboard restores job state", async (t) => {
+  const h = await harness({ updater: true });
+  t.after(() => h.dom.window.close());
+  await h.login();
+  h.state = { ...h.state, phase: "ready", containers: { ...h.state.containers, vllm: "running" } };
+  await h.tick();
+  h.$("#check-updates").click();
+  await until(() => !h.$("#update-release").hidden);
+  assert.equal(h.$("#install-update").disabled, true);
+  assert.match(h.$("#update-blocked").textContent, /Stop the model/);
+  h.state = { ...h.state, phase: "idle", containers: { ...h.state.containers, vllm: "exited" } };
+  await h.tick();
+  h.window.confirm = () => false;
+  h.$("#install-update").click();
+  assert.ok(!h.calls.some((call) => call.path === "/api/updates"));
+  h.window.confirm = (message) => message.includes("v0.1.0-alpha.8");
+  h.$("#install-update").click();
+  await until(() => h.$("#update-result").textContent.includes("Queued"));
+  const start = h.calls.find((call) => call.path === "/api/updates");
+  assert.deepEqual(JSON.parse(start.options.body), { version: "v0.1.0-alpha.8" });
+  assert.equal(start.options.headers["X-CSRF-Token"], "test-csrf");
+  assert.equal(h.$("[data-project=vllm] .start").disabled, true);
+  assert.equal(h.$("#storage-controls").disabled, true);
+  h.failUpdateStatus = true;
+  await h.tick();
+  assert.match(h.$("#updates-availability").textContent, /reconnect automatically/);
+  assert.equal(h.$("[data-project=vllm] .start").disabled, true);
+  h.failUpdateStatus = false;
+  h.update.job = { ...h.update.job, phase: "rolled_back", busy: false };
+  await h.tick();
+  assert.match(h.$("#update-result").textContent, /Previous version restored/);
+  assert.equal(h.$("[data-project=vllm] .start").disabled, false);
+
+  const resumed = await harness({ updater: true, job: { ...h.update.job, phase: "preparing", busy: true } });
+  t.after(() => resumed.dom.window.close());
+  await resumed.login();
+  await until(() => resumed.$("#update-result").textContent.includes("Preparing installation"));
+  resumed.change("#language", "fi");
+  assert.match(resumed.$("#update-result").textContent, /Valmistellaan asennusta/);
 });
 
 test("language changes immediately and survives a new page", async (t) => {

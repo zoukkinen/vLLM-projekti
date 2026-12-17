@@ -23,7 +23,6 @@ version=${2:-v0.1.0-alpha.1}
     echo "This script publishes alpha prereleases such as v0.1.0-alpha.1." >&2; exit 1;
 }
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-project_dir=$PWD
 for dependency in gh git python3 tar sha256sum; do
     command -v "$dependency" >/dev/null || { echo "Missing command: $dependency" >&2; exit 1; }
 done
@@ -41,7 +40,7 @@ if gh repo view "$repository" >/dev/null 2>&1; then
     exit 1
 fi
 
-bash scripts/package.sh "$repository" "$version"
+bash scripts/package.sh
 (
     cd dist
     sha256sum --check gpu-starter.tar.gz.sha256
@@ -64,9 +63,13 @@ gh repo create "$repository" --public \
     --description "GPU Studio: Ubuntu setup and web control for vLLM, vLLM-Omni and ComfyUI" \
     --source "$stage" --remote origin --push
 commit=$(git -C "$stage" rev-parse HEAD)
+(
+    cd "$stage"
+    bash scripts/package.sh "$repository" "$version"
+)
 gh release create "$version" --repo "$repository" --target "$commit" --prerelease \
     --title "GPU Studio $version" --notes-file "$stage/docs/release-notes.md" \
-    "$project_dir/dist/install.sh" "$project_dir/dist/gpu-starter.tar.gz" \
-    "$project_dir/dist/gpu-starter.tar.gz.sha256"
+    "$stage/dist/install.sh" "$stage/dist/gpu-starter.tar.gz" "$stage/dist/gpu-starter.tar.gz.sha256" \
+    "$stage/dist/gpu-starter-release.json"
 gh repo view "$repository" --json nameWithOwner,visibility,url
 gh release view "$version" --repo "$repository" --json url,isPrerelease,tagName

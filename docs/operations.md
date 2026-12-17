@@ -106,6 +106,8 @@ exit
 
 ## Persistent data and upgrades
 
+Install compatible launcher releases from **Software updates** after setting up the [host updater](ui-managed-update-setup.md). On a managed installation, use the Compose override from that guide when managing the launcher from the command line.
+
 Docker volumes are `gpu-starter-state`, `gpu-starter-hf`, `gpu-starter-comfy-models`, `gpu-starter-comfy-input`, `gpu-starter-comfy-output`, and `gpu-starter-comfy-user`. The model cache and ComfyUI directories can hold separate copies of the same weight file. The **Disk space and models** section shows both and counts shared free space once when the volumes use the same disk.
 
 Select **Estimate download space** on the model card to check a new model's needs. Before switching environments, the dashboard checks whether the download and any ComfyUI copy fit. It leaves 10 GiB of free space per disk after downloading. The estimate includes only missing files and the required copy space.
