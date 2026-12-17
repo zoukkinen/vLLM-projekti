@@ -21,7 +21,7 @@ def test_switch_stops_old_before_download_or_start(manager, monkeypatch):
     containers = manager.client.containers
     containers.items["gpu-starter-vllm"] = FakeContainer("vllm", containers.events, "running")
 
-    def download(project, model):
+    def download(project, model, plan):
         assert all(c.status != "running" for c in containers.items.values())
         containers.events.append(("download", project))
         return "/hf/model", {"test": "revision"}
@@ -122,9 +122,19 @@ def test_invalid_repository_rejected(repo):
 
 def test_huggingface_download_uses_fixed_revision(manager, monkeypatch):
     calls = []
-    fake_api = SimpleNamespace(model_info=lambda *args, **kwargs: SimpleNamespace(sha="fixed-sha"),
-                               list_repo_files=lambda *args, **kwargs: ["config.json", "model.safetensors", "README.md", "pytorch_model.bin"])
+    from huggingface_hub.hf_api import RepoSibling
+
+    def info(*args, **kwargs):
+        assert kwargs["files_metadata"]
+        return SimpleNamespace(sha="a" * 40, siblings=[
+            RepoSibling(name, size=1, blob_id=str(index) * 40)
+            for index, name in enumerate(("config.json", "model.safetensors", "README.md", "pytorch_model.bin"))
+        ])
+
+    fake_api = SimpleNamespace(model_info=info)
     monkeypatch.setattr("launcher.manager.HfApi", lambda **kwargs: fake_api)
+    monkeypatch.setattr(manager, "plan_download", Manager.plan_download.__get__(manager))
+    monkeypatch.setattr(manager.storage, "check", lambda *args: None)
 
     def download(repo, file, **kwargs):
         calls.append((file, kwargs["revision"]))
@@ -132,6 +142,6 @@ def test_huggingface_download_uses_fixed_revision(manager, monkeypatch):
 
     monkeypatch.setattr("launcher.manager.hf_hub_download", download)
     path, revisions = manager.download("vllm", manager.catalog["vllm"][0])
-    assert calls == [("config.json", "fixed-sha"), ("model.safetensors", "fixed-sha")]
-    assert path.endswith("/snapshots/fixed-sha")
-    assert revisions["Qwen/Qwen2.5-1.5B-Instruct"] == "fixed-sha"
+    assert calls == [("config.json", "a" * 40), ("model.safetensors", "a" * 40)]
+    assert path.endswith("/snapshots/" + "a" * 40)
+    assert revisions["Qwen/Qwen2.5-1.5B-Instruct"] == "a" * 40

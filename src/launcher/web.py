@@ -19,6 +19,7 @@ from .config import PROJECTS, Settings
 from .auth import LoginLimiter
 from .manager import BusyError, Manager
 from .demo import DemoManager
+from .storage import StorageError
 
 
 STATIC = Path(__file__).parent / "static"
@@ -35,6 +36,18 @@ class Start(BaseModel):
     project: str = Field(max_length=16)
     model_id: str | None = Field(default=None, max_length=128)
     custom_repo: str | None = Field(default=None, max_length=200)
+
+
+class StorageModel(BaseModel):
+    repo: str = Field(max_length=200)
+
+
+class StoragePin(StorageModel):
+    pinned: bool
+
+
+class StoragePolicy(BaseModel):
+    enabled: bool
 
 
 def create_app(settings=None, manager=None):
@@ -142,6 +155,42 @@ def create_app(settings=None, manager=None):
         return {"models": app.state.manager.catalog, "hf_token_set": bool(s.hf_token),
                 "demo": bool(getattr(app.state.manager, "is_demo", False)),
                 "images": {"vllm": s.vllm_image, "omni": s.omni_image, "comfyui": s.comfy_image}}
+
+    def storage_call(method, *args):
+        manager = app.state.manager
+        try:
+            return getattr(manager, method)(*args)
+        except BusyError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (StorageError, ValueError) as exc:
+            raise HTTPException(400, manager.settings.redact(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(502, manager.settings.redact(exc)) from exc
+
+    @app.get("/api/storage")
+    def storage(request: Request):
+        require_session(request)
+        return storage_call("storage_status")
+
+    @app.post("/api/storage/estimate")
+    def storage_estimate(body: Start, request: Request):
+        require_mutation(request)
+        return storage_call("storage_estimate", body.project, body.model_id, body.custom_repo)
+
+    @app.post("/api/storage/delete")
+    def storage_delete(body: StorageModel, request: Request):
+        require_mutation(request)
+        return storage_call("update_storage", "delete", body.repo)
+
+    @app.post("/api/storage/pin")
+    def storage_pin(body: StoragePin, request: Request):
+        require_mutation(request)
+        return storage_call("update_storage", "pin", body.repo, body.pinned)
+
+    @app.post("/api/storage/policy")
+    def storage_policy(body: StoragePolicy, request: Request):
+        require_mutation(request)
+        return storage_call("update_storage", "policy", None, body.enabled)
 
     @app.post("/api/start", status_code=202)
     def start(body: Start, request: Request):

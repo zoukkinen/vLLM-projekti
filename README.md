@@ -11,6 +11,7 @@ Tavoitteena on testata tekoälyn mahdollisuuksia ja myöhemmin toteuttaa **tekst
 - Yksi `install.sh` asentaa Dockerin, Compose-liitännäisen ja NVIDIA Container Toolkitin, rakentaa ComfyUI:n ja luo kolme pysäytettyä GPU-ympäristöä.
 - Suomenkielinen selainhallinta avautuu oletuksena osoitteessa `http://PALVELIMEN-IP:80`. Salasana ja asetukset ovat yhdessä `.env`-tiedostossa.
 - Mallit ladataan Hugging Facesta vasta valittaessa. Mallitiedostot ja ComfyUI:n tuotokset säilyvät Docker-volumeissa.
+- Levytilanäkymä näyttää tallennetut mallit ja keskeneräiset lataukset. Käynnistys tarkistaa uuden mallin tilantarpeen etukäteen. Mallit voi poistaa hallinnasta, ja vanhimpien käyttämättömien mallien automaattisen poiston voi ottaa käyttöön erikseen.
 - Hallinta näyttää latauksen, käynnistyksen, virheet ja käyttövalmiuden sekä ympäristökohtaiset API-avaimet ja valmiit `curl`-esimerkit.
 - ComfyUI avautuu samasta hallinnasta; sen HTTP- ja WebSocket-liikenne kulkee kirjautumisen läpi.
 
@@ -154,7 +155,7 @@ Compose-määrityksen tarkistus: kopioi `.env.example` nimelle `.env` ja aja `do
 
 ## Varmennuksen tila
 
-50 Python-, HTTP-, asennus- ja julkaisutestiä sekä 10 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
+62 Python-, HTTP-, asennus- ja julkaisutestiä sekä 11 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
 
 Ensimmäisellä Ubuntu GPU -palvelimella testattiin vLLM:n Qwen2.5 1.5B Instruct -keskustelupyyntö, vLLM-Omnin FLUX.2 Klein 4B -kuvapyyntö sekä ComfyUI:n FLUX.1 Schnell FP8 -kuvatyönkulku ja WebSocket-välitys. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [GPU-testin tarkistukset](docs/validation.md).
 

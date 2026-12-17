@@ -31,6 +31,23 @@
       <p id="comfy-demo-note" class="muted" hidden>ComfyUI:n käynnistys on simuloitu. Varsinainen editori avautuu vasta oikeassa GPU-ympäristössä.</p>
       <p id="status-error" class="error" hidden></p>
       <p id="hf-warning" class="notice" hidden>Hugging Face -tokenia ei ole asetettu. Julkisia malleja voi ladata; rajoitetut mallit tarvitsevat hyväksytyt käyttöehdot ja <code>HF_TOKEN</code>-arvon.</p>
+      <section id="storage-panel" class="connection-panel" hidden>
+        <div class="section-heading">
+          <div><h2>Levytila ja mallit</h2><p id="storage-summary" class="muted" aria-live="polite"></p></div>
+          <button id="refresh-storage" type="button" class="secondary">Päivitä levytila</button>
+        </div>
+        <details id="storage-details">
+          <summary>Tallennetut mallit</summary>
+          <fieldset id="storage-controls">
+            <label class="storage-toggle"><input id="automatic-eviction" type="checkbox">
+              Poista tarvittaessa pisimpään käyttämättä olleita malleja uuden latauksen tieltä
+            </label>
+            <p class="muted">Latauksille jätetään 10 GiB varatilaa. Säilytettäviksi merkityt mallit suojataan poistamiselta.</p>
+            <ul id="stored-models" class="storage-list"></ul>
+          </fieldset>
+          <p id="storage-notice" class="muted" aria-live="polite"></p>
+        </details>
+      </section>
       <section class="cards" aria-label="Ympäristöt">
         <article class="card" data-project="vllm"><div class="card-top"><span class="number">01 / TEKSTI</span><span class="container-state">—</span></div><h2>vLLM</h2><p class="description">Promptit, koodi ja keskustelu. Kielimalli omien sovellustesi käyttöön.</p><label for="model-vllm">Kielimalli</label><select id="model-vllm"></select><input class="custom-model" aria-label="Oma vLLM-malli" placeholder="organisaatio/malli" hidden><p class="model-note"></p><button class="start">Käynnistä vLLM <span aria-hidden="true">↗</span></button></article>
         <article class="card" data-project="omni"><div class="card-top"><span class="number">02 / KUVA-API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description">Muuta sanat kuviksi. Kokeile FLUX-malleja sovelluksesi rajapinnasta.</p><label for="model-omni">Kuvamalli</label><select id="model-omni"></select><input class="custom-model" aria-label="Oma Omni-malli" placeholder="organisaatio/malli" hidden><p class="model-note"></p><button class="start">Käynnistä Omni <span aria-hidden="true">↗</span></button></article>
@@ -56,7 +73,7 @@
         </div>
       </section>
       <details class="logs"><summary>Palveluloki ja vianmääritys</summary><div class="log-controls"><label for="log-project">Ympäristö</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet">Päivitä loki</button></div><pre id="log-output">Valitse ympäristö ja päivitä loki.</pre></details>
-      <p class="muted footnote">Ensimmäinen mallilataus voi kestää pitkään. Mallit säilyvät levyllä ympäristöä vaihdettaessa. Latauksen tai käynnistyksen aikana odota toiminnon valmistumista ennen seuraavaa valintaa.</p>
+      <p class="muted footnote">Ensimmäinen mallilataus voi kestää pitkään. Tallennettu malli käynnistyy välimuistista. Odota toiminnon valmistumista ennen seuraavaa valintaa.</p>
     </div>
     <p id="feedback" role="alert" hidden></p>
     <footer><span>GPU STUDIO / TESTAUS</span><span>Teksti → kuva → 3D → Blender</span></footer>

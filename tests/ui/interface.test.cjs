@@ -29,6 +29,12 @@ async function harness({ demo = false } = {}) {
   let holdStart;
   let holdConnections;
   let holdLogin;
+  const storage = {
+    available: true, automatic: false, removed: [], unknown_comfy_bytes: 0,
+    volumes: [{ labels: ["Hugging Face", "ComfyUI"], free: 8 * 1024 ** 3, total: 32 * 1024 ** 3, models: 4 * 1024 ** 3 }],
+    models: [{ repo: "Qwen/old-model", status: "partial", last_used: null, hf_bytes: 4 * 1024 ** 3,
+      comfy_bytes: 0, reclaimable: 4 * 1024 ** 3, pinned: false, deletable: true }],
+  };
   let state = {
     phase: "idle", project: null, model: null, message: "Valitse ympäristö.",
     error: null, busy: false, containers: { vllm: "created", omni: "created", comfyui: "created" },
@@ -47,6 +53,18 @@ async function harness({ demo = false } = {}) {
     if (path === "/api/session") return result({ csrf: "test-csrf" });
     if (path === "/api/catalog") return result({ models: catalog, hf_token_set: false, demo });
     if (path === "/api/status") return result(state);
+    if (path === "/api/storage") return result(storage);
+    if (path === "/api/storage/estimate") return result({
+      download_bytes: 9 * 1024 ** 3, copy_bytes: 0, shortage_bytes: 11 * 1024 ** 3, candidates: [],
+    });
+    if (path === "/api/storage/policy") {
+      storage.automatic = JSON.parse(options.body).enabled;
+      return result(storage);
+    }
+    if (path === "/api/storage/delete") {
+      storage.models = storage.models.filter((model) => model.repo !== JSON.parse(options.body).repo);
+      return result(storage);
+    }
     if (path === "/api/start") {
       if (holdStart) await holdStart;
       if (failStart) throw new Error("Testin verkkovirhe");
@@ -108,6 +126,28 @@ test("wrong password stays on login; successful login shows three environments",
   assert.equal(h.$("#stop").disabled, true);
   assert.equal(h.$("#feedback").hidden, true);
   assert.equal(h.errors.length, 0);
+});
+
+test("disk panel shows partial models, estimates space, and confirms deletion", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  await until(() => h.$("#storage-summary").textContent.includes("8 GiB vapaana"));
+  assert.match(h.$("#stored-models").textContent, /Qwen\/old-model.*Keskeneräinen/s);
+  assert.equal(h.$("#automatic-eviction").checked, false);
+  h.$("#automatic-eviction").click();
+  await until(() => h.calls.some((call) => call.path === "/api/storage/policy"));
+  assert.equal(JSON.parse(h.calls.find((call) => call.path === "/api/storage/policy").options.body).enabled, true);
+  h.$("[data-project=vllm] .estimate-button").click();
+  await until(() => h.$("[data-project=vllm] .storage-estimate").textContent.includes("11 GiB"));
+  h.window.confirm = () => false;
+  h.$("#stored-models button:last-child").click();
+  assert.ok(!h.calls.some((call) => call.path === "/api/storage/delete"));
+  h.window.confirm = () => true;
+  await until(() => !h.$("#storage-controls").disabled);
+  h.$("#stored-models button:last-child").click();
+  await until(() => h.$("#stored-models").children.length === 0);
+  const deletion = h.calls.find((call) => call.path === "/api/storage/delete");
+  assert.equal(JSON.parse(deletion.options.body).repo, "Qwen/old-model");
+  assert.equal(deletion.options.headers["X-CSRF-Token"], "test-csrf");
 });
 
 test("custom model is required; busy transition blocks duplicate start and stop", async (t) => {

@@ -11,9 +11,10 @@ from pathlib import Path
 import docker
 import httpx
 from docker.errors import ImageNotFound, NotFound
-from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub import HfApi, get_hf_file_metadata, hf_hub_download, hf_hub_url
 
 from .config import LABEL, PROJECTS, load_catalog, validate_repo
+from .storage import BLOB_NAME, DownloadFile, ModelStorage, StorageError, device
 
 
 class BusyError(Exception):
@@ -25,6 +26,7 @@ class Manager:
         self.settings = settings
         self.client = client or docker.from_env(timeout=120)
         self.catalog = load_catalog(settings.catalog_path)
+        self.storage = ModelStorage(settings, self.catalog)
         self.operation = threading.Lock()
         self.state_lock = threading.Lock()
         self.state = {"phase": "idle", "project": None, "model": None,
@@ -86,9 +88,66 @@ class Manager:
         model = self.select(project, model_id, custom_repo) if project else None
         if not self.operation.acquire(blocking=False):
             raise BusyError("Edellinen toiminto on vielä kesken.")
-        self.update(busy=True, phase="stopping", error=None,
-                    message="Pysäytetään edellinen ympäristö…")
-        threading.Thread(target=self._work, args=(project, model), daemon=True).start()
+        with self.state_lock:
+            previous = dict(self.state)
+            self.state.update(busy=True, error=None)
+            if project:
+                if previous["phase"] != "ready":
+                    self.state["phase"] = "checking"
+                self.state["message"] = "Tarkistetaan mallin tarvitsemaa levytilaa…"
+            else:
+                self.state.update(phase="stopping", message="Pysäytetään edellinen ympäristö…")
+        threading.Thread(target=self._work, args=(project, model, previous), daemon=True).start()
+
+    def protected_repos(self):
+        with self.state_lock:
+            project = self.state["project"]
+            model = self.state["model"] or {}
+            busy = self.state["busy"]
+        protected = {model["repo"]} if busy and model.get("repo") else set()
+        for candidate in PROJECTS:
+            container = self.get_container(candidate)
+            if container and container.status in ("running", "paused", "restarting"):
+                if candidate != project or not model:
+                    return set(self.storage.inventory()[0])
+                if candidate == "comfyui":
+                    # The editor can load a different checkpoint from the initial selection.
+                    protected.update(repo for sources in self.storage.comfy_sources.values() for repo, _ in sources)
+                elif model.get("repo"):
+                    protected.add(model["repo"])
+        return protected
+
+    def storage_status(self):
+        if self.settings.demo_mode or getattr(self, "is_demo", False):
+            return {"available": False}
+        with self.state_lock:
+            model = (self.state["model"] or {}) if self.state["phase"] == "ready" else {}
+        active = {model["repo"]} if model.get("repo") else {file["repo"] for file in model.get("files", [])}
+        return self.storage.snapshot(self.protected_repos(), active)
+
+    def storage_estimate(self, project, model_id, custom_repo):
+        self.require_storage()
+        model = self.select(project, model_id, custom_repo)
+        return self.storage.preview(self.plan_download(project, model), self.protected_repos())
+
+    def require_storage(self):
+        if self.settings.demo_mode or getattr(self, "is_demo", False):
+            raise StorageError("Mallien levytilan hallinta on käytettävissä GPU-asennuksessa.")
+
+    def update_storage(self, action, repo=None, enabled=None):
+        self.require_storage()
+        if not self.operation.acquire(blocking=False):
+            raise BusyError("Edellinen toiminto on vielä kesken.")
+        try:
+            if action == "delete":
+                self.storage.delete(repo, self.protected_repos())
+            elif action == "pin":
+                self.storage.set_pinned(repo, enabled)
+            else:
+                self.storage.set_automatic(enabled)
+            return self.storage_status()
+        finally:
+            self.operation.release()
 
     def stop_all(self):
         for project in PROJECTS:
@@ -109,9 +168,17 @@ class Manager:
             self.update(phase="error", error=self.settings.redact(exc),
                         message="Konttien alkutilan tarkistus epäonnistui.")
 
-    def _work(self, project, model):
+    def _work(self, project, model, previous):
         container = None
+        switching = False
         try:
+            plan = self.plan_download(project, model) if project else ()
+            if plan:
+                self.check_access(plan)
+                self.storage.make_room(plan, self.protected_repos())
+                self.storage.record_download({file.repo for file in plan})
+            switching = True
+            self.update(phase="stopping", message="Pysäytetään edellinen ympäristö…")
             self.stop_all()
             self.update(project=None, model=None)
             if not project:
@@ -120,7 +187,7 @@ class Manager:
             self.update(project=project, model=model, phase="downloading",
                         message="Valmistellaan ympäristöä ja mallin latausta…")
             self.ensure_image(project)
-            model_path, revisions = self.download(project, model)
+            model_path, revisions = self.download(project, model, plan)
             self.update(phase="starting", message="Ladataan malli GPU:lle. Odotetaan palvelun vastausta…")
             old = self.get_container(project)
             if old:
@@ -134,6 +201,8 @@ class Manager:
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2))
             os.replace(temporary, path)
+            if plan:
+                self.storage.record_use(revisions)
             self.update(phase="ready", message="Ympäristö on käyttövalmis.", error=None)
         except Exception as exc:
             cleanup_error = ""
@@ -142,8 +211,11 @@ class Manager:
                     container.stop(timeout=10)
                 except Exception as cleanup:
                     cleanup_error = f" Pysäytys epäonnistui: {cleanup}"
-            self.update(phase="error", error=self.settings.redact(f"{exc}{cleanup_error}"),
-                        message="Toiminto epäonnistui. Tarkista virhe ja palveluloki.")
+            if not switching and previous["phase"] == "ready":
+                self.update(phase="ready", error=self.settings.redact(exc), message=previous["message"])
+            else:
+                self.update(phase="error", error=self.settings.redact(f"{exc}{cleanup_error}"),
+                            message="Toiminto epäonnistui. Tarkista virhe ja palveluloki.")
         finally:
             self.update(busy=False)
             self.operation.release()
@@ -164,45 +236,89 @@ class Manager:
         return {"vllm": self.settings.vllm_image, "omni": self.settings.omni_image,
                 "comfyui": self.settings.comfy_image}[project]
 
-    def download(self, project, model):
-        token = self.settings.hf_token or None
-        api = HfApi(token=token)
-        revisions = {}
+    def plan_download(self, project, model):
+        api = HfApi(token=self.settings.hf_token or None)
+        metadata = {}
+
+        def repo_files(repo, revision):
+            key = repo, revision
+            if key not in metadata:
+                info = api.model_info(repo, revision=revision, files_metadata=True, timeout=15)
+                if not info.sha or not BLOB_NAME.fullmatch(info.sha) or not info.siblings:
+                    raise StorageError(f"Mallin {repo} tiedostotietoja ei saatu.")
+                metadata[key] = info.sha, {file.rfilename: file for file in info.siblings}, bool(getattr(info, "gated", False))
+            return metadata[key]
+
+        def planned_file(repo, revision, file, gated, target=None):
+            name = Path(file.rfilename)
+            if name.is_absolute() or ".." in name.parts or "\\" in file.rfilename:
+                raise StorageError(f"Repositoriossa {repo} on virheellinen tiedostopolku.")
+            if file.size is None or file.size < 0:
+                raise StorageError(f"Tiedoston {file.rfilename} kokoa ei saatu. Latausta ei aloitettu.")
+            blob = file.lfs.sha256 if file.lfs else file.blob_id
+            if not blob or not BLOB_NAME.fullmatch(blob):
+                blob = None
+            return DownloadFile(repo, revision, file.rfilename, file.size, blob, target, gated)
+
         if project == "comfyui":
-            for i, file in enumerate(model["files"], 1):
-                revision = api.model_info(file["repo"], revision=file.get("revision", "main")).sha
-                self.update(message=f"Ladataan {i}/{len(model['files'])}: {file['file']}…")
-                source = hf_hub_download(file["repo"], file["file"], revision=revision,
-                                         cache_dir=str(self.settings.hf_dir / "hub"), token=token)
-                target = (self.settings.comfy_dir / file["target"]).resolve()
-                if not target.is_relative_to(self.settings.comfy_dir.resolve()):
-                    raise ValueError("Virheellinen mallin kohdepolku.")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                # Kovalevylinkki ei onnistu eri Docker-volumeiden välillä.
-                # Keskeytynyt kopio ei saa näkyä ComfyUI:ssa valmiina mallina.
-                marker = target.with_suffix(target.suffix + ".revision")
-                identity = f"{file['repo']}@{revision}:{file['file']}"
-                if (not target.exists() or target.stat().st_size != Path(source).stat().st_size
-                        or not marker.exists() or marker.read_text() != identity):
-                    temporary = target.with_suffix(".partial")
-                    shutil.copyfile(source, temporary)
-                    os.replace(temporary, target)
-                    marker.write_text(identity)
-                revisions[file["repo"]] = revision
-            return "", revisions
-        revision = api.model_info(model["repo"], revision=model.get("revision", "main")).sha
+            files = []
+            for item in model["files"]:
+                repo = item["repo"]
+                revision, remote, gated = repo_files(repo, item.get("revision", "main"))
+                if item["file"] not in remote:
+                    raise StorageError(f"Mallitiedostoa {item['file']} ei löytynyt repositoriosta {repo}.")
+                files.append(planned_file(repo, revision, remote[item["file"]], gated, item["target"]))
+            if not files:
+                raise StorageError("ComfyUI-paketissa ei ole mallitiedostoja.")
+            return files
+        repo = model["repo"]
+        revision, remote, gated = repo_files(repo, model.get("revision", "main"))
         patterns = ("*.json", "*.safetensors", "*.model", "*.txt", "*.tiktoken", "*.jinja", "*.vocab", "*.merges")
-        files = [f for f in api.list_repo_files(model["repo"], revision=revision)
-                 if any(fnmatch.fnmatch(f, p) for p in patterns)]
-        if not any(f.endswith(".safetensors") for f in files):
+        files = [file for name, file in remote.items() if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)]
+        if not any(file.rfilename.endswith(".safetensors") for file in files):
             raise ValueError("Mallista ei löytynyt safetensors-painoja. Valitse tuettu julkaisu.")
-        source = None
+        return [planned_file(repo, revision, file, gated) for file in files]
+
+    def check_access(self, plan):
+        checked = set()
+        for file in sorted(plan, key=lambda item: not item.name.endswith(".safetensors")):
+            if not file.gated or file.repo in checked or not self.storage.cache_bytes(file):
+                continue
+            if file.target is not None and not self.storage.copy_bytes(file):
+                continue
+            url = hf_hub_url(file.repo, file.name, revision=file.revision)
+            get_hf_file_metadata(url, token=self.settings.hf_token or None, timeout=15)
+            checked.add(file.repo)
+
+    def download(self, project, model, plan=None):
+        files = plan if plan is not None else self.plan_download(project, model)
+        revisions = {}
         for i, file in enumerate(files, 1):
-            self.update(message=f"Ladataan tiedosto {i}/{len(files)}: {file}…")
-            source = hf_hub_download(model["repo"], file, revision=revision,
-                                     cache_dir=str(self.settings.hf_dir / "hub"), token=token)
-        snapshot = self.settings.hf_dir / "hub" / ("models--" + model["repo"].replace("/", "--")) / "snapshots" / revision
-        return str(snapshot), {model["repo"]: revision}
+            revisions[file.repo] = file.revision
+            if file.target is not None and not self.storage.copy_bytes(file):
+                continue
+            self.update(message=f"Ladataan tiedosto {i}/{len(files)}: {file.name}…")
+            self.storage.check({device(self.storage.cache): self.storage.cache_bytes(file)})
+            source = hf_hub_download(file.repo, file.name, revision=file.revision,
+                                     cache_dir=str(self.storage.cache), token=self.settings.hf_token or None)
+            if file.target is not None and (size := self.storage.copy_bytes(file)):
+                self.storage.check({device(self.storage.comfy): size})
+                target = self.storage.comfy_target(file.target)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # Kopion täytyy valmistua ennen kuin editori näkee painot.
+                temporary = target.with_suffix(".partial")
+                if temporary.is_symlink():
+                    raise StorageError("ComfyUI-mallin väliaikainen polku on virheellinen.")
+                shutil.copyfile(source, temporary)
+                os.replace(temporary, target)
+                marker = target.with_suffix(target.suffix + ".revision")
+                if marker.is_symlink():
+                    raise StorageError("ComfyUI-mallin latausmerkintä on virheellinen.")
+                marker.write_text(file.identity)
+        if project == "comfyui":
+            return "", revisions
+        repo = model["repo"]
+        return str(self.storage.repository(repo) / "snapshots" / revisions[repo]), revisions
 
     def create_container(self, project, model, model_path=None):
         volumes = {"gpu-starter-hf": {"bind": "/hf", "mode": "rw"}}
