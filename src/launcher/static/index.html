@@ -20,34 +20,34 @@
       </select>
     </div><button id="logout" class="quiet" hidden data-i18n="logout">Sign out</button></header>
     <section id="login-view" class="login-panel">
-      <h1 data-i18n="loginTitle">Sign in to GPU Studio</h1>
-      <p data-i18n="loginDescription">Manage language models, image generation, and visual workflows.</p>
+      <h1 data-i18n="login_title">Sign in to GPU Studio</h1>
+      <p data-i18n="login_description">Manage language models, image generation, and visual workflows.</p>
       <form id="login-form">
-        <label for="password" data-i18n="adminPassword">Administrator password</label>
+        <label for="password" data-i18n="admin_password">Administrator password</label>
         <div class="login-fields"><input id="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit"><span data-i18n="login">Sign in</span> <span aria-hidden="true">↗</span></button></div>
-        <p class="muted" data-i18n="passwordLocation">The password is in the server’s .env file. The local preview prints its password in the terminal at startup.</p>
+        <p class="muted" data-i18n="password_location">The password is in the server’s .env file. The local preview prints its password in the terminal at startup.</p>
       </form>
     </section>
     <div id="studio" hidden>
-      <p id="demo-notice" class="notice" hidden data-i18n="demoNotice">PREVIEW: Starts and model downloads are simulated. API keys are for testing. Model services and the ComfyUI editor are unavailable.</p>
-      <section class="intro"><div><h1 data-i18n="studioTitle">Model environments</h1><p data-i18n="studioDescription">Select an environment and a model to download and start it.</p></div><div class="gpu-tag"><span class="dot"></span> <span data-i18n="singleEnvironment">One environment at a time</span></div></section>
+      <p id="demo-notice" class="notice" hidden data-i18n="demo_notice">PREVIEW: Starts and model downloads are simulated. API keys are for testing. Model services and the ComfyUI editor are unavailable.</p>
+      <section class="intro"><div><h1 data-i18n="studio_title">Model environments</h1><p data-i18n="studio_description">Select an environment and a model to download and start it.</p></div><div class="gpu-tag"><span class="dot"></span> <span data-i18n="single_environment">One environment at a time</span></div></section>
       <section class="status-panel" aria-live="polite" aria-atomic="true">
         <div><span id="phase" class="badge" data-i18n="checking">Checking</span><h2 id="status-title" data-i18n="connecting">Connecting to the server…</h2><p id="status-message" data-i18n="wait">Please wait.</p></div>
         <button id="stop" class="secondary" data-i18n="stop">Stop environment</button>
       </section>
-      <p id="comfy-demo-note" class="muted" hidden data-i18n="demoComfy">ComfyUI startup is simulated. The editor is available when running with a GPU.</p>
+      <p id="comfy-demo-note" class="muted" hidden data-i18n="demo_comfy">ComfyUI startup is simulated. The editor is available when running with a GPU.</p>
       <p id="status-error" class="error" hidden></p>
-      <p id="hf-warning" class="notice" hidden data-i18n="hfWarning">Hugging Face token missing. You can download public models. For restricted models, accept their terms and set HF_TOKEN.</p>
+      <p id="hf-warning" class="notice" hidden data-i18n="hf_warning">Hugging Face token missing. You can download public models. For restricted models, accept their terms and set HF_TOKEN.</p>
       <section id="storage-panel" class="connection-panel" hidden>
         <div class="section-heading">
-          <div><h2 data-i18n="storageHeading">Disk space and models</h2><p id="storage-summary" class="muted" aria-live="polite"></p></div>
-          <button id="refresh-storage" type="button" class="secondary" data-i18n="refreshStorage">Refresh disk space</button>
+          <div><h2 data-i18n="storage_heading">Disk space and models</h2><p id="storage-summary" class="muted" aria-live="polite"></p></div>
+          <button id="refresh-storage" type="button" class="secondary" data-i18n="refresh_storage">Refresh disk space</button>
         </div>
         <details id="storage-details">
-          <summary data-i18n="storedModels">Stored models</summary>
+          <summary data-i18n="stored_models">Stored models</summary>
           <fieldset id="storage-controls">
             <label class="storage-toggle"><input id="automatic-eviction" type="checkbox">
-              <span data-i18n="evictionLabel">Automatically remove least recently used models to make room for new downloads</span>
+              <span data-i18n="eviction_label">Automatically remove least recently used models to make room for new downloads</span>
             </label>
             <p class="muted" data-i18n="reserve">Downloads leave 10 GiB free. Pinned models are protected from deletion.</p>
             <ul id="stored-models" class="storage-list"></ul>
@@ -56,32 +56,32 @@
         </details>
       </section>
       <section class="cards" data-i18n-aria-label="environments" aria-label="Environments">
-        <article class="card" data-project="vllm"><div class="card-top"><span class="number" data-i18n="textCategory">TEXT</span><span class="container-state">—</span></div><h2>vLLM</h2><p class="description" data-i18n="vllmDesc">Run a language model for prompts, coding, or chat in your apps.</p><label for="model-vllm" data-i18n="languageModel">Language model</label><select id="model-vllm"></select><input class="custom-model" data-i18n-aria-label="customVllm" aria-label="Custom vLLM model" data-i18n-placeholder="repoPlaceholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="startVllm">Start vLLM</span> <span aria-hidden="true">↗</span></button></article>
-        <article class="card" data-project="omni"><div class="card-top"><span class="number" data-i18n="omniCategory">IMAGE API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description" data-i18n="omniDesc">Generate images with FLUX models through an API.</p><label for="model-omni" data-i18n="imageModel">Image model</label><select id="model-omni"></select><input class="custom-model" data-i18n-aria-label="customOmni" aria-label="Custom Omni model" data-i18n-placeholder="repoPlaceholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="startOmni">Start Omni</span> <span aria-hidden="true">↗</span></button></article>
-        <article class="card" data-project="comfyui"><div class="card-top"><span class="number" data-i18n="comfyCategory">WORKFLOWS</span><span class="container-state">—</span></div><h2>ComfyUI</h2><p class="description" data-i18n="comfyDesc">Build and run image generation workflows in your browser.</p><label for="model-comfyui" data-i18n="modelBundle">Model bundle</label><select id="model-comfyui"></select><p class="model-note"></p><button class="start"><span data-i18n="startComfy">Start ComfyUI</span> <span aria-hidden="true">↗</span></button><a id="open-comfy" class="open-link" href="/comfy/" target="_blank" rel="noopener" hidden data-i18n="openComfy">Open ComfyUI ↗</a></article>
+        <article class="card" data-project="vllm"><div class="card-top"><span class="number" data-i18n="text_category">TEXT</span><span class="container-state">—</span></div><h2>vLLM</h2><p class="description" data-i18n="vllm_desc">Run a language model for prompts, coding, or chat in your apps.</p><label for="model-vllm" data-i18n="language_model">Language model</label><select id="model-vllm"></select><input class="custom-model" data-i18n-aria-label="custom_vllm" aria-label="Custom vLLM model" data-i18n-placeholder="repo_placeholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="start_vllm">Start vLLM</span> <span aria-hidden="true">↗</span></button></article>
+        <article class="card" data-project="omni"><div class="card-top"><span class="number" data-i18n="omni_category">IMAGE API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description" data-i18n="omni_desc">Generate images with FLUX models through an API.</p><label for="model-omni" data-i18n="image_model">Image model</label><select id="model-omni"></select><input class="custom-model" data-i18n-aria-label="custom_omni" aria-label="Custom Omni model" data-i18n-placeholder="repo_placeholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="start_omni">Start Omni</span> <span aria-hidden="true">↗</span></button></article>
+        <article class="card" data-project="comfyui"><div class="card-top"><span class="number" data-i18n="comfy_category">WORKFLOWS</span><span class="container-state">—</span></div><h2>ComfyUI</h2><p class="description" data-i18n="comfy_desc">Build and run image generation workflows in your browser.</p><label for="model-comfyui" data-i18n="model_bundle">Model bundle</label><select id="model-comfyui"></select><p class="model-note"></p><button class="start"><span data-i18n="start_comfy">Start ComfyUI</span> <span aria-hidden="true">↗</span></button><a id="open-comfy" class="open-link" href="/comfy/" target="_blank" rel="noopener" hidden data-i18n="open_comfy">Open ComfyUI ↗</a></article>
       </section>
       <section class="connection-panel">
-        <div class="section-heading"><div><h2 data-i18n="connectionTitle">API connection details</h2></div><button id="show-connections" class="secondary" data-i18n="showConnections">Show connection details</button></div>
+        <div class="section-heading"><div><h2 data-i18n="connection_title">API connection details</h2></div><button id="show-connections" class="secondary" data-i18n="show_connections">Show connection details</button></div>
         <div id="connections" hidden>
           <label for="connection-project" data-i18n="environment">Environment</label>
-          <select id="connection-project"><option value="vllm" data-i18n="chatConnection">vLLM · chat</option><option value="omni" data-i18n="imageConnection">vLLM-Omni · images</option><option value="comfyui" data-i18n="comfyConnection">ComfyUI · workflows</option></select>
-          <label for="api-url" data-i18n="apiUrl">API URL</label><input id="api-url" readonly>
-          <label for="api-key" data-i18n="apiKey">API key</label><input id="api-key" readonly>
+          <select id="connection-project"><option value="vllm" data-i18n="chat_connection">vLLM · chat</option><option value="omni" data-i18n="image_connection">vLLM-Omni · images</option><option value="comfyui" data-i18n="comfy_connection">ComfyUI · workflows</option></select>
+          <label for="api-url" data-i18n="api_url">API URL</label><input id="api-url" readonly>
+          <label for="api-key" data-i18n="api_key">API key</label><input id="api-key" readonly>
           <div id="model-id-field" hidden>
-            <label for="model-id" data-i18n="modelId">Model ID</label>
+            <label for="model-id" data-i18n="model_id">Model ID</label>
             <div class="connection-field">
-              <input id="model-id" readonly spellcheck="false" data-i18n-placeholder="startFirst" placeholder="Start a model first">
-              <button id="copy-model-id" type="button" class="quiet" disabled data-i18n="copyModelId">Copy Model ID</button>
+              <input id="model-id" readonly spellcheck="false" data-i18n-placeholder="start_first" placeholder="Start a model first">
+              <button id="copy-model-id" type="button" class="quiet" disabled data-i18n="copy_model_id">Copy Model ID</button>
             </div>
             <span id="model-id-copy-status" class="muted" role="status"></span>
             <p id="model-context" class="muted" hidden></p>
           </div>
-          <p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet" data-i18n="copyExample">Copy example</button>
-          <p class="muted" data-i18n="safeKeys">Only the running environment responds. Keys are specific to each environment. Share them only with trusted apps.</p>
+          <p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet" data-i18n="copy_example">Copy example</button>
+          <p class="muted" data-i18n="safe_keys">Only the running environment responds. Keys are specific to each environment. Share them only with trusted apps.</p>
         </div>
       </section>
-      <details class="logs"><summary data-i18n="serviceLogs">Service logs and diagnostics</summary><div class="log-controls"><label for="log-project" data-i18n="environment">Environment</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet" data-i18n="refreshLogs">Refresh logs</button></div><pre id="log-output" data-i18n="logPrompt">Select an environment and refresh the logs.</pre></details>
-      <p class="muted footnote" data-i18n="downloadFootnote">The first download may take a while. Stored models start from the cache. Wait for the current operation to finish before starting another.</p>
+      <details class="logs"><summary data-i18n="service_logs">Service logs and diagnostics</summary><div class="log-controls"><label for="log-project" data-i18n="environment">Environment</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet" data-i18n="refresh_logs">Refresh logs</button></div><pre id="log-output" data-i18n="log_prompt">Select an environment and refresh the logs.</pre></details>
+      <p class="muted footnote" data-i18n="download_footnote">The first download may take a while. Stored models start from the cache. Wait for the current operation to finish before starting another.</p>
     </div>
     <p id="feedback" role="alert" hidden></p>
   </main>

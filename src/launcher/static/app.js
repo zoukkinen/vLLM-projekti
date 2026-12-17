@@ -37,7 +37,7 @@ class InterfaceError extends Error {
 }
 
 function errorText(error) {
-  return error instanceof InterfaceError ? error.localizedMessage() : translate("requestFailed");
+  return error instanceof InterfaceError ? error.localizedMessage() : translate("request_failed");
 }
 
 function feedback(render) {
@@ -55,13 +55,13 @@ async function api(path, options = {}) {
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, ...options.headers },
     });
   } catch {
-    throw new InterfaceError("networkError");
+    throw new InterfaceError("network_error");
   }
   let data;
-  try { data = await response.json(); } catch { throw new InterfaceError("invalidResponse"); }
+  try { data = await response.json(); } catch { throw new InterfaceError("invalid_response"); }
   if (!response.ok) {
     if (response.status === 401 && path !== "/api/login") showLogin();
-    throw new InterfaceError(data.error_key || (typeof data.detail === "string" ? null : "requestFailed"),
+    throw new InterfaceError(data.error_key || (typeof data.detail === "string" ? null : "request_failed"),
       data.error_params, typeof data.detail === "string" ? data.detail : undefined);
   }
   return data;
@@ -89,10 +89,10 @@ function showLogin() {
   $("#model-context").hidden = true;
   $("#model-context").textContent = "";
   $("#example").textContent = "";
-  $("#log-output").dataset.i18n = "logPrompt";
-  $("#log-output").textContent = translate("logPrompt");
+  $("#log-output").dataset.i18n = "log_prompt";
+  $("#log-output").textContent = translate("log_prompt");
   $("#status-error").textContent = "";
-  $("#show-connections").textContent = translate("showConnections");
+  $("#show-connections").textContent = translate("show_connections");
   $("#feedback").hidden = true;
   document.querySelectorAll(".custom-model").forEach((input) => { input.value = ""; });
   $("#studio").hidden = true;
@@ -113,7 +113,7 @@ async function showStudio() {
     const select = card.querySelector("select");
     select.replaceChildren();
     catalog[project].forEach((model) => select.add(new Option(modelName(model), model.id)));
-    if (project !== "comfyui") select.add(new Option(translate("customModel"), "custom"));
+    if (project !== "comfyui") select.add(new Option(translate("custom_model"), "custom"));
     updateNote(card);
   });
   $("#login-view").hidden = true;
@@ -133,14 +133,16 @@ function updateNote(card) {
   }
   const model = catalog[project]?.find((item) => item.id === id);
   card.querySelector(".model-note").textContent = id === "custom"
-    ? translate("customNote")
+    ? translate("custom_note")
     : localizedModelField(model, "note");
 }
 
 function localizedModelField(model, field) {
   const fallback = model?.[field] || "";
+  if (!model?.id || language === "en") return fallback;
   const category = field === "name" ? "model" : field;
-  return language === "en" ? fallback : translate(category + "_" + model?.id, {}, fallback);
+  const modelKey = model.id.replaceAll("-", "_");
+  return translate(category + "_" + modelKey, {}, fallback);
 }
 
 function modelName(model) { return localizedModelField(model, "name"); }
@@ -150,7 +152,7 @@ const names = { vllm: "vLLM", omni: "vLLM-Omni", comfyui: "ComfyUI" };
 function renderStatus(status) {
   $("#phase").textContent = translate("phase_" + status.phase, {}, status.phase);
   $("#status-title").textContent = status.project
-    ? `${names[status.project]} · ${modelName(status.model)}` : translate("waitingForModel");
+    ? `${names[status.project]} · ${modelName(status.model)}` : translate("waiting_for_model");
   $("#status-message").textContent = translate(status.message_key, status.message_params, status.message || "");
   $("#status-error").hidden = !status.error;
   $("#status-error").textContent = translate(status.error_key, status.error_params, status.error || "");
@@ -242,17 +244,17 @@ document.querySelectorAll(".card").forEach((card) => {
     const session = csrf;
     const request = ++generation;
     estimate.hidden = false;
-    setText(estimate, () => translate("checkingFiles"));
+    setText(estimate, () => translate("checking_files"));
     try {
       const result = await api("/api/storage/estimate", { method: "POST", body: JSON.stringify(body) });
       if (session !== csrf || request !== generation) return;
       setText(estimate, () => {
-        const parts = [translate("estimateDownload", { size: formatSize(result.download_bytes) })];
-        if (result.copy_bytes) parts.push(translate("estimatedCopy", { size: formatSize(result.copy_bytes) }));
+        const parts = [translate("estimate_download", { size: formatSize(result.download_bytes) })];
+        if (result.copy_bytes) parts.push(translate("estimated_copy", { size: formatSize(result.copy_bytes) }));
         const space = result.shortage_bytes
-          ? translate("estimatedShortage", { size: formatSize(result.shortage_bytes) }) : translate("estimatedEnough");
+          ? translate("estimated_shortage", { size: formatSize(result.shortage_bytes) }) : translate("estimated_enough");
         const candidates = result.candidates.length
-          ? translate("estimatedCandidates", { models: formatList(result.candidates) }) : "";
+          ? translate("estimated_candidates", { models: formatList(result.candidates) }) : "";
         return [parts.join(" · ") + ".", space, candidates].filter(Boolean).join(" ");
       });
     } catch (error) {
@@ -290,7 +292,7 @@ function renderStorage(data) {
     return;
   }
   storageData = data;
-  $("#storage-summary").textContent = data.volumes.map((disk) => translate("diskSummary", {
+  $("#storage-summary").textContent = data.volumes.map((disk) => translate("disk_summary", {
     labels: formatList(disk.labels), free: formatSize(disk.free), total: formatSize(disk.total), models: formatSize(disk.models),
   })).join(" | ");
   $("#automatic-eviction").checked = data.automatic;
@@ -301,11 +303,11 @@ function renderStorage(data) {
     const info = document.createElement("p");
     const infoParts = [translate("stored_" + model.status, {}, model.status)];
     if (model.protected && model.status !== "active") infoParts.push(translate("protected"));
-    infoParts.push(translate("cacheSize", { size: formatSize(model.hf_bytes) }));
+    infoParts.push(translate("cache_size", { size: formatSize(model.hf_bytes) }));
     if (model.comfy_bytes) infoParts.push(`ComfyUI ${formatSize(model.comfy_bytes)}`);
     if (model.last_used) {
       const date = new Date(model.last_used * 1000).toLocaleString(language);
-      infoParts.push(translate("usedOn", { date }));
+      infoParts.push(translate("used_on", { date }));
     }
     info.textContent = infoParts.join(" · ");
     info.className = "muted";
@@ -321,9 +323,9 @@ function renderStorage(data) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "quiet";
-      remove.textContent = translate("deleteWeights");
+      remove.textContent = translate("delete_weights");
       remove.addEventListener("click", () => {
-        if (window.confirm(translate("confirmDelete", { repo: model.repo, size: formatSize(model.reclaimable) }))) {
+        if (window.confirm(translate("confirm_delete", { repo: model.repo, size: formatSize(model.reclaimable) }))) {
           changeStorage("delete", { repo: model.repo });
         }
       });
@@ -335,9 +337,9 @@ function renderStorage(data) {
   $("#stored-models").replaceChildren(...rows);
   const removed = data.removed[0];
   $("#storage-notice").textContent = [
-    !rows.length && translate("emptyCache"),
-    data.unknown_comfy_bytes > 0 && translate("otherComfy", { size: formatSize(data.unknown_comfy_bytes) }),
-    removed && translate(removed.automatic ? "lastEvicted" : "lastRemoved", { repo: removed.repo }),
+    !rows.length && translate("empty_cache"),
+    data.unknown_comfy_bytes > 0 && translate("other_comfy", { size: formatSize(data.unknown_comfy_bytes) }),
+    removed && translate(removed.automatic ? "last_evicted" : "last_removed", { repo: removed.repo }),
   ].filter(Boolean).join(" ");
   renderControls();
 }
@@ -396,20 +398,20 @@ function updateConnection() {
   $("#copy-model-id").disabled = !modelId;
   const context = modelId ? lastStatus?.context_length : null;
   $("#model-context").hidden = !context;
-  $("#model-context").textContent = context ? translate("contextLimit", { tokens: context }) : "";
+  $("#model-context").textContent = context ? translate("context_limit", { tokens: context }) : "";
   const repo = activeModel || catalog[project][0]?.repo;
   let endpoint, payload;
   if (project === "vllm") {
     endpoint = base + "/chat/completions";
-    payload = { model: repo, messages: [{ role: "user", content: translate("chatExample") }], max_tokens: 100 };
-    $("#connection-help").textContent = translate("chatHelp");
+    payload = { model: repo, messages: [{ role: "user", content: translate("chat_example") }], max_tokens: 100 };
+    $("#connection-help").textContent = translate("chat_help");
   } else if (project === "omni") {
     endpoint = base + "/images/generations";
-    payload = { model: repo, prompt: translate("imageExample"), size: "1024x1024", n: 1, response_format: "b64_json" };
-    $("#connection-help").textContent = translate("imageHelp");
+    payload = { model: repo, prompt: translate("image_example"), size: "1024x1024", n: 1, response_format: "b64_json" };
+    $("#connection-help").textContent = translate("image_help");
   } else {
     endpoint = base + "system_stats";
-    $("#connection-help").textContent = translate("comfyHelp");
+    $("#connection-help").textContent = translate("comfy_help");
     $("#example").textContent = `curl '${endpoint}' \\\n  -H 'Authorization: Bearer ${info.key}'`;
     return;
   }
@@ -425,7 +427,7 @@ $("#show-connections").addEventListener("click", async () => {
       connections = result;
     }
     $("#connections").hidden = !$("#connections").hidden;
-    $("#show-connections").textContent = $("#connections").hidden ? translate("showConnections") : translate("hideConnections");
+    $("#show-connections").textContent = $("#connections").hidden ? translate("show_connections") : translate("hide_connections");
     updateConnection();
   } catch (error) { feedback(() => errorText(error)); }
 });
@@ -445,11 +447,11 @@ $("#copy-model-id").addEventListener("click", async () => {
     let copied = false;
     try { copied = document.execCommand?.("copy"); } catch { /* Leave the value selected. */ }
     if (!copied) {
-      setText(status, () => translate("modelIdSelected"));
+      setText(status, () => translate("model_id_selected"));
       return;
     }
   }
-  if (csrf === session && field.value === value) setText(status, () => translate("modelIdCopied"));
+  if (csrf === session && field.value === value) setText(status, () => translate("model_id_copied"));
 });
 $("#copy-example").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#example").textContent); }
@@ -459,7 +461,7 @@ $("#copy-example").addEventListener("click", async () => {
     const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
-    feedback(() => translate("exampleSelected"));
+    feedback(() => translate("example_selected"));
   }
 });
 $("#refresh-logs").addEventListener("click", async () => {
@@ -481,11 +483,11 @@ $("#language").addEventListener("change", (event) => {
     const models = catalog[card.dataset.project] || [];
     for (const option of card.querySelector("select").options) {
       const model = models.find((item) => item.id === option.value);
-      option.textContent = model ? modelName(model) : translate("customModel");
+      option.textContent = model ? modelName(model) : translate("custom_model");
     }
     updateNote(card);
   });
-  $("#show-connections").textContent = translate($("#connections").hidden ? "showConnections" : "hideConnections");
+  $("#show-connections").textContent = translate($("#connections").hidden ? "show_connections" : "hide_connections");
   if (lastStatus) renderStatus(lastStatus);
   if (connections) updateConnection();
   if (storageData) renderStorage(storageData);

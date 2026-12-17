@@ -41,6 +41,8 @@ npm run test:ui
 
 The DOM tests use jsdom to run `app.js` with `i18n.js` and mocked network responses. They verify event handlers, state, model selection, errors, connection details, logout, and translation coverage. Use the Chromium test to check CSS layout and actual browser behavior.
 
+Use English `snake_case` keys in `i18n.js`, such as `show_connections`. Keep translation values in English, Swedish, and German order. For model-specific keys, replace hyphens in the catalog ID with underscores, as in `note_qwen_small`.
+
 The Chromium test starts its own preview server on a random local port, uses real dashboard HTTP responses, and restarts the server on the same origin to verify that the language preference survives:
 
 ```bash

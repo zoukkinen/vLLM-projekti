@@ -123,6 +123,7 @@ test("the three translations use the same placeholders and cover the page", () =
     const messages = dom.window.eval(translations + "\nmessages;");
     const placeholders = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
     for (const [key, values] of Object.entries(messages)) {
+      assert.match(key, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
       assert.equal(values.length, 3, key);
       assert.ok(values.every((value) => typeof value === "string" && value.trim()), key);
       assert.deepEqual(placeholders(values[0]), placeholders(values[1]), key);
@@ -137,6 +138,22 @@ test("the three translations use the same placeholders and cover the page", () =
   } finally {
     dom.window.close();
   }
+});
+
+test("model translations resolve from catalog IDs with hyphens", async (t) => {
+  const h = await harness();
+  t.after(() => h.dom.window.close());
+  await h.login();
+  const select = h.$("#model-vllm");
+  const note = h.$("[data-project=vllm] .model-note");
+  h.change("#model-vllm", "qwen-small");
+  const english = [select.selectedOptions[0].textContent, note.textContent];
+  h.change("#language", "sv");
+  assert.equal(select.value, "qwen-small");
+  assert.match(select.selectedOptions[0].textContent, /första test/);
+  assert.notEqual(note.textContent, english[1]);
+  h.change("#language", "en");
+  assert.deepEqual([select.selectedOptions[0].textContent, note.textContent], english);
 });
 
 test("wrong password stays on login; successful login shows three environments", async (t) => {
