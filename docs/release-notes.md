@@ -1,4 +1,4 @@
-# GPU Studio v0.1.0-alpha.6
+# GPU Studio v0.1.0-alpha.7
 
 NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, vLLM-Omnin ja ComfyUI:n ja käynnistää salasanalla suojatun hallinnan. Mallipainot ladataan ensimmäisen mallivalinnan yhteydessä.
 
@@ -6,6 +6,7 @@ NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, v
 
 - vLLM sovittaa oletuksena kontekstin mallin tukemaan pituuteen ja käytettävissä olevaan GPU-muistiin. Qwen2.5 Coder 32B voi käyttää YaRN:n avulla mallikortissa kuvattua pitkää kontekstia.
 - vLLM:n ja Omnin keskustelumallien automaattiset työkalukutsut ovat käytössä ilman erillistä asetusta.
+- Qwen2:n työkalujäsennin tunnistaa sekä alaviivalla että yhdysmerkillä kirjoitetut työkalutunnisteet myös suoratoistossa.
 - Toteutunut kontekstiraja näkyy Model ID:n yhteydessä, kun aktiivinen rajapinta ilmoittaa sen.
 
 ## Asennus
@@ -30,4 +31,4 @@ Päivitä olemassa oleva GPU-asennus [ylläpito-ohjeen](https://github.com/zoukk
 
 ## Varmennuksen tila
 
-Kontekstiasetuksen oletusarvo, työkalukutsujen käynnistysasetukset ja kontekstirajan näyttäminen on testattu paikallisesti.
+Kontekstiasetuksen oletusarvo, työkalukutsujen käynnistysasetukset, Qwen2:n tunnisteiden käsittely ja kontekstirajan näyttäminen on testattu paikallisesti.

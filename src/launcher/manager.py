@@ -4,6 +4,7 @@ import fnmatch
 import json
 import os
 import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -15,7 +16,7 @@ from huggingface_hub import HfApi, get_hf_file_metadata, hf_hub_download, hf_hub
 
 from .config import LABEL, PROJECTS, load_catalog, validate_repo
 from .storage import BLOB_NAME, DownloadFile, ModelStorage, StorageError, device
-from .vllm_options import engine_options
+from .vllm_options import QWEN_PARSER_FILE, QWEN_PARSER_MOUNT, engine_options
 
 
 class BusyError(Exception):
@@ -344,7 +345,11 @@ class Manager:
                        "--served-model-name", model["repo"]]
             if project == "omni":
                 command += ["--omni"]
-            command += engine_options(project, model, model_path, self.settings)
+            options = engine_options(project, model, model_path, self.settings)
+            if "--tool-parser-plugin" in options:
+                self.install_qwen_parser()
+                volumes["gpu-starter-state"] = {"bind": QWEN_PARSER_MOUNT, "mode": "ro"}
+            command += options
         return self.client.containers.create(
             self.image_for(project), command=command, entrypoint=entrypoint,
             name=f"gpu-starter-{project}", labels={LABEL: project},
@@ -353,6 +358,19 @@ class Manager:
             shm_size="8g", init=True, restart_policy={"Name": "no"},
             log_config=docker.types.LogConfig(type="json-file", config={"max-size": "10m", "max-file": "3"}),
         )
+
+    def install_qwen_parser(self):
+        source = Path(__file__).with_name(QWEN_PARSER_FILE)
+        destination = self.settings.data_dir / QWEN_PARSER_FILE
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            try:
+                handle.write(source.read_bytes())
+                handle.flush()
+                os.fchmod(handle.fileno(), 0o644)
+                os.replace(temporary, destination)
+            finally:
+                temporary.unlink(missing_ok=True)
 
     def wait_ready(self, project, container):
         url = self.upstream(project) + ("/system_stats" if project == "comfyui" else "/health")

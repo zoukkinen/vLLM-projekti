@@ -121,10 +121,14 @@ def test_vllm_uses_automatic_context_and_qwen_tools(manager, tmp_path):
     }))
     model = manager.catalog["vllm"][1]
     manager.create_container("vllm", model, str(tmp_path))
-    command = manager.client.containers.created[-1][1]["command"]
+    container_config = manager.client.containers.created[-1][1]
+    command = container_config["command"]
     assert command[command.index("--max-model-len") + 1] == "auto"
     assert "--enable-auto-tool-choice" in command
-    assert command[command.index("--tool-call-parser") + 1] == "hermes"
+    assert command[command.index("--tool-call-parser") + 1] == "gpu_studio_qwen_hermes"
+    assert command[command.index("--tool-parser-plugin") + 1] == "/gpu-studio/qwen_tool_parser.py"
+    assert container_config["volumes"]["gpu-starter-state"] == {"bind": "/gpu-studio", "mode": "ro"}
+    assert (manager.settings.data_dir / "qwen_tool_parser.py").is_file()
     override = json.loads(command[command.index("--hf-overrides") + 1])
     assert override["max_position_embeddings"] == 131072
     assert override["rope_parameters"]["rope_type"] == "yarn"

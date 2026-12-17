@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**Lähdekoodin versio v0.1.0-alpha.6.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
+**Lähdekoodin versio v0.1.0-alpha.7.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -90,7 +90,7 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lataa esijulkaisun [v0.1.0-alpha.6](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.6) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
+Lataa esijulkaisun [v0.1.0-alpha.7](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.7) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
 Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 
@@ -155,7 +155,7 @@ Compose-määrityksen tarkistus: kopioi `.env.example` nimelle `.env` ja aja `do
 
 ## Varmennuksen tila
 
-69 Python-, HTTP-, asennus- ja julkaisutestiä sekä 11 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
+71 Python-, HTTP-, asennus- ja julkaisutestiä sekä 11 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
 
 Ensimmäisellä Ubuntu GPU -palvelimella testattiin vLLM:n Qwen2.5 1.5B Instruct -keskustelupyyntö, vLLM-Omnin FLUX.2 Klein 4B -kuvapyyntö sekä ComfyUI:n FLUX.1 Schnell FP8 -kuvatyönkulku ja WebSocket-välitys. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [GPU-testin tarkistukset](docs/validation.md).
 

@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 
 
+QWEN_PARSER_NAME = "gpu_studio_qwen_hermes"
+QWEN_PARSER_FILE = "qwen_tool_parser.py"
+QWEN_PARSER_MOUNT = "/gpu-studio"
 TOOL_PARSERS = {
     "deepseek_v3": "deepseek_v3",
     "deepseek_v32": "deepseek_v32",
@@ -50,8 +53,13 @@ def engine_options(project, model, model_path, settings):
         # Diffusers packages declare image/video pipelines in model_index.json.
         if not config.get("model_type") or (Path(model_path) / "model_index.json").is_file():
             return []
+    parser = tool_parser(model["repo"], config)
+    if config.get("model_type") == "qwen2" and parser == "hermes":
+        parser = QWEN_PARSER_NAME
     flags = ["--max-model-len", str(settings.max_model_len),
-             "--enable-auto-tool-choice", "--tool-call-parser", tool_parser(model["repo"], config)]
+             "--enable-auto-tool-choice", "--tool-call-parser", parser]
+    if parser == QWEN_PARSER_NAME:
+        flags += ["--tool-parser-plugin", f"{QWEN_PARSER_MOUNT}/{QWEN_PARSER_FILE}"]
     if project == "vllm":
         flags += ["--gpu-memory-utilization", str(settings.gpu_memory_utilization)]
     long_context = model.get("long_context")

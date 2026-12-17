@@ -7,9 +7,9 @@ Tämän sivun Docker-komennot koskevat NVIDIA-profiilia. GPU:ttoman testin komen
 Varmista palvelimella, että `nvidia-smi` toimii. Lataa julkaisuasennin ja käynnistä päivitys uudessa hakemistossa:
 
 ```bash
-mkdir -p ~/gpu-studio-alpha6
-cd ~/gpu-studio-alpha6
-curl -fsSLo install.sh https://github.com/zoukkinen/vLLM-projekti/releases/download/v0.1.0-alpha.6/install.sh
+mkdir -p ~/gpu-studio-alpha7
+cd ~/gpu-studio-alpha7
+curl -fsSLo install.sh https://github.com/zoukkinen/vLLM-projekti/releases/download/v0.1.0-alpha.7/install.sh
 sudo bash install.sh --from-cpu-test
 ```
 
