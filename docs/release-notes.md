@@ -1,32 +1,25 @@
-# GPU Studio v0.1.0-alpha.1
+# GPU Studio v0.1.0-alpha.2
 
-Ensimmäinen julkiseen testaukseen tarkoitettu esijulkaisu Ubuntu-palvelimen mallien hallinnasta.
+NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, vLLM-Omnin ja ComfyUI:n ja käynnistää salasanalla suojatun hallinnan. Mallipainot ladataan ensimmäisen mallivalinnan yhteydessä.
 
-## Mukana
+## Asennus
 
-- Ubuntu-asennin Dockerille, NVIDIA Container Toolkitille ja kolmelle ajoympäristölle: vLLM, vLLM-Omni ja ComfyUI.
-- Salasanalla suojattu selainhallinta, Hugging Face -mallivalinnat, ympäristökohtaiset API-avaimet, esimerkkipyynnöt ja lokit.
-- Yhden ympäristön käynnistys kerrallaan; edellinen ympäristö pysäytetään ennen seuraavaa.
-- `--cpu-test` Ubuntu-VM:n asennuskokeeseen ilman GPU:ta. Mallipalvelut ovat tässä tilassa simuloituja.
-- Työaseman esikatselu `scripts/dev.py` ja automaattiset sovellus-, käyttöliittymä- ja selaintestit.
-- Julkaisuasennin `install.sh`, joka lataa tämän version lähdepaketin ja tarkistaa sen SHA-256:n.
-
-## Käyttöönotto
-
-Lataa tämän julkaisun `install.sh` Ubuntu-palvelimelle ja suorita:
+Lataa julkaisun `install.sh`. Varmista, että palvelimen `nvidia-smi` toimii, ja aja:
 
 ```bash
-sudo bash install.sh --cpu-test
+sudo bash install.sh
 ```
 
-NVIDIA-palvelimen oletusasennus: `sudo bash install.sh`. Toimiva GPU-ajuri on ennakkoehto.
+Jos palvelimella on GPU Studion CPU-esikatselu hakemistossa `/opt/gpu-starter-cpu`, päivitä komennolla:
 
-## Testauksen rajat
+```bash
+sudo bash install.sh --from-cpu-test
+```
 
-Sovelluslogiikka ja käyttöliittymän DOM-toiminnot on testattu simuloiduilla mallipalveluilla. Puhdas Ubuntu-VM-asennus, NVIDIA-/Blackwell-ajot, oikea malligenerointi ja ComfyUI-editorin välitys on vielä varmennettava kohdepalvelimella. Selaintestin suoritus CI:ssä on myös tarkistettava julkaisun jälkeen.
+Päivitys säilyttää tunnukset ja porttiasetukset. CPU-esikatselu pysäytetään GPU-imagejen valmistuttua, ja asennin yrittää käynnistää sen uudelleen, jos GPU-hallinnan käynnistys epäonnistuu. Lisätiedot ja palautuskomennot löytyvät [ylläpito-ohjeesta](https://github.com/zoukkinen/vLLM-projekti/blob/v0.1.0-alpha.2/docs/operations.md#päivitys-cpu-esikatselusta-nvidia-gpu-tilaan).
 
-Julkaisun valmistelussa läpäistiin 46 Python-/HTTP- ja julkaisutestiä sekä 9 DOM-testiä. Julkaisuskripti tarkistettiin oikealla Gitillä ja simuloidulla GitHub CLI:llä; oikeaa julkaisua ei ajettu valmistelussa.
+`--cpu-test` on käytettävissä Ubuntu-koneilla ilman GPU:ta. Tilassa simuloidaan mallien käynnistys ja vaihdot.
 
-TRELLIS.2, kuvasta 3D:ksi -integraatio ja Blender-agentti eivät sisälly tähän versioon. Malliluettelon vaihtoehdot ovat kokeiluehdokkaita; niiden muisti- ja laitteistoyhteensopivuutta ei luvata.
+## Varmennuksen tila
 
-Mallit eivät sisälly pakettiin. Niiden lataus- ja käyttöehdot hyväksytään mallien omissa lähteissä.
+CPU-esikatselun kirjautuminen ja simuloidut mallinvaihdot on varmennettu Ubuntu-palvelimella. Palvelin tunnisti NVIDIA RTX PRO 6000 Blackwell Server Editionin. Varsinaiset GPU-malliajot, generointi ja ComfyUI-editorin välitys odottavat varmennusta kohdepalvelimella.

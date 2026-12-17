@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**v0.1.0-alpha.1 — testaukseen tarkoitettu alpha-kehitysversio.** Hallinnan simulaatio on testattu; puhdas Ubuntu-VM-asennus ja oikeat GPU-ajot odottavat varmennusta.
+**v0.1.0-alpha.2 — NVIDIA GPU -esijulkaisu.** CPU-esikatselu on testattu Ubuntu-palvelimella. Mallien GPU-ajot odottavat varmennusta.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -32,7 +32,22 @@ git clone https://github.com/zoukkinen/vLLM-projekti.git
 cd vLLM-projekti
 ```
 
-Valitse tämän jälkeen yksi alla olevista asennustavoista. Asennin asentaa muut tarvitsemansa työkalut itse. Jos lähdekoodi on jo koneella, siirry sen hakemistoon; älä kloonaa samaan kansioon uudelleen.
+NVIDIA GPU -asennus on oletus. Asennin asentaa muut tarvitsemansa työkalut itse. Jos lähdekoodi on jo koneella, siirry sen hakemistoon ja päivitä se komennolla `git pull --ff-only`.
+
+### Ubuntu-palvelin NVIDIA-GPU:lla
+
+Varmista ensin, että `nvidia-smi` toimii. Asennin käyttää palvelimella olevaa GPU-ajuria.
+
+```bash
+nvidia-smi
+sudo bash install.sh
+```
+
+Asennuspolku on `/opt/gpu-starter`. Avaa hallinta ja katso sen salasana palvelimella komennolla `sudo nano /opt/gpu-starter/.env`.
+
+Jos palvelimella on ennestään asennettu CPU-esikatselu, käytä komentoa `sudo bash install.sh --from-cpu-test`. Päivitys käyttää nykyisiä tunnuksia ja porttiasetuksia. Ohje ja palautuskomennot löytyvät [ylläpito-ohjeesta](docs/operations.md#päivitys-cpu-esikatselusta-nvidia-gpu-tilaan).
+
+Asennin voi käynnistää Dockerin uudelleen, jos NVIDIA-runtime pitää ottaa käyttöön. Molemmissa asennustavoissa hallinnan oletusportti on 80. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota. Lisävalinnat: `bash install.sh --help`.
 
 ### Ubuntu-VM ilman GPU:ta
 
@@ -49,23 +64,6 @@ sudo nano /opt/gpu-starter-cpu/.env
 ```
 
 Virtuaalikoneen verkko, portin vaihtaminen ja hyväksymiskriteerit: [docs/ubuntu-vm.md](docs/ubuntu-vm.md).
-
-### Ubuntu-palvelin NVIDIA-GPU:lla
-
-Varmista ensin, että `nvidia-smi` toimii. Asennin ei asenna GPU-ajuria.
-
-```bash
-nvidia-smi
-sudo bash install.sh
-```
-
-Asennuspolku on `/opt/gpu-starter`. Avaa **http://PALVELIMEN-IP** ja katso salasana palvelimella:
-
-```bash
-sudo nano /opt/gpu-starter/.env
-```
-
-Asennin voi käynnistää Dockerin uudelleen, jos NVIDIA-runtime pitää ottaa käyttöön. Molemmissa asennustavoissa hallinnan oletusportti on 80. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota. Lisävalinnat: `bash install.sh --help`.
 
 ### Tunnukset ja paikalliset asetukset
 
@@ -91,9 +89,9 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lähdekoodi on julkaistu [GitHub-repositorioon](https://github.com/zoukkinen/vLLM-projekti). Käytä yllä olevaa Git-klooniin perustuvaa asennusta. GitHubin juuren `install.sh` tarvitsee muut projektitiedostot samasta lähdekansiosta, joten pelkän tiedoston lataaminen ei riitä.
+Lataa [v0.1.0-alpha.2-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.2) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
-Erillinen latausasennin tulee käyttöön, kun [Releases-sivulle](https://github.com/zoukkinen/vLLM-projekti/releases) julkaistaan paketoitu `install.sh`, `gpu-starter.tar.gz` ja tarkistussumma. Releases-liitteitä ei ollut vielä 17.12.2026 tehdyssä tarkistuksessa. Ylläpitäjän pakkaus- ja julkaisuohje: [docs/publishing.md](docs/publishing.md).
+Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 
 ## Ensimmäinen käyttökerta
 
@@ -156,8 +154,8 @@ Compose-määrityksen tarkistus: kopioi `.env.example` nimelle `.env` ja aja `do
 
 ## Varmennuksen tila
 
-46 Python-/HTTP- ja julkaisutestiä sekä 9 DOM-testiä läpäisty; Docker ja malliajot simuloidaan. Oikean selaimen testaus on vielä varmistamatta istunnon käyttöoikeusrajoitusten vuoksi. Paikallinen esikatselu ja toistettava Chromium-testi on lisätty; ohje ja tulokset: [docs/ui-testing.md](docs/ui-testing.md).
+50 Python-, HTTP-, asennus- ja julkaisutestiä sekä 9 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
 
-Palvelimen asennus, imagejen rakennus, mallien GPU-käynnistys, ComfyUI:n oikea käyttöliittymä ja Blackwellin yhteensopivuus tarvitsevat vielä päästä päähän -testin Ubuntu GPU -palvelimella. Malliluettelo on kokeiluvalikoima, ei yhteensopivuus- tai muistilupaus. Ensimmäisen GPU-testin lista: [docs/validation.md](docs/validation.md).
+CPU-esikatselu toimii ensimmäisellä Ubuntu-palvelimella. GPU-asennus, imagejen rakennus, todellinen malliajo ja ComfyUI-editori odottavat päästä päähän -testiä. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [ensimmäisen GPU-testin tarkistukset](docs/validation.md).
 
 Toteutuksen lähteet: [Dockerin Ubuntu-asennus](https://docs.docker.com/engine/install/ubuntu/), [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), [vLLM GPU](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) ja [vLLM-Omni Docker](https://docs.vllm.ai/projects/vllm-omni/en/stable/getting_started/installation/gpu/). Alkuperäinen tavoite ja mallikeskustelu ovat [projektialustuksessa](docs/project-plan.md).

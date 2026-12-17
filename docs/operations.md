@@ -2,6 +2,30 @@
 
 Tämän sivun Docker-komennot koskevat NVIDIA-profiilia. GPU:ttoman testin komennot ja `compose.cpu.yaml`-profiili löytyvät [Ubuntu-VM-ohjeesta](ubuntu-vm.md).
 
+## Päivitys CPU-esikatselusta NVIDIA GPU -tilaan
+
+Varmista palvelimella, että `nvidia-smi` toimii. Lataa julkaisuasennin ja käynnistä päivitys uudessa hakemistossa:
+
+```bash
+mkdir -p ~/gpu-studio-alpha2
+cd ~/gpu-studio-alpha2
+curl -fsSLo install.sh https://github.com/zoukkinen/vLLM-projekti/releases/download/v0.1.0-alpha.2/install.sh
+sudo bash install.sh --from-cpu-test
+```
+
+Asennin kopioi `/opt/gpu-starter-cpu/.env`-asetukset GPU-asennukseen `/opt/gpu-starter`. Salasana, API-avaimet ja hallinnan osoite säilyvät. CPU-hallintakontti pysäytetään vasta GPU-imagejen valmistelun jälkeen. Jos GPU-hallinta ei käynnisty terveeksi, asennin yrittää palauttaa aiemmin käynnissä olleen CPU-hallinnan. CPU-esikatselun kontti, tiedostot ja Docker-volume säilyvät.
+
+Jos asennustiedostot ehdittiin kopioida ennen keskeytystä, toista päivitys komennolla `sudo bash /opt/gpu-starter/install.sh --from-cpu-test`. Asennin käyttää tällöin GPU-kansioon tallennettuja asetuksia.
+
+Varmista hallinnan osoitteesta, että `/healthz` palauttaa `{"status":"ok","mode":"gpu"}`. Kokeile sen jälkeen pientä Qwen2.5 1.5B Instruct -mallia hallinnasta ja tee mallille API-pyyntö.
+
+Jos palaat käsin CPU-esikatseluun, pysäytä ensin hallinnasta mahdollinen käynnissä oleva GPU-malli. Aja sitten:
+
+```bash
+sudo docker compose --project-directory /opt/gpu-starter stop launcher
+sudo docker compose --project-directory /opt/gpu-starter-cpu -f /opt/gpu-starter-cpu/compose.cpu.yaml start launcher
+```
+
 ## Mitä asennin muuttaa?
 
 `install.sh` on tarkoitettu erilliselle Ubuntu LTS -testipalvelimelle. Se tarvitsee root-oikeudet. Se kopioi projektin oletuksena `/opt/gpu-starter`-hakemistoon, luo `.env`-tiedoston oikeuksin `0600`, asentaa puuttuvan Docker Enginen virallisesta apt-lähteestä sekä NVIDIA Container Toolkitin NVIDIA:n apt-lähteestä.

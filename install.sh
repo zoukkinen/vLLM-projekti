@@ -8,11 +8,13 @@ GPU Studio — Ubuntu 22.04/24.04/26.04 LTS, x86_64
 
 Paikallinen paketti: sudo bash install.sh
 Ilman GPU:ta:        sudo bash install.sh --cpu-test
+CPU-testistä GPU:lle: sudo bash install.sh --from-cpu-test
 Paketti verkosta:   sudo bash install.sh --source HTTPS_TAR_GZ --sha256 SHA256
 
   --source URL       Lataa julkinen lähdepaketti (HTTPS, tar.gz).
   --sha256 HASH      Lähdepaketin SHA-256; pakollinen --source-valinnalle.
   --cpu-test         Hallinta simuloiduilla mallipalveluilla; ei GPU:ta tai malliajoa.
+  --from-cpu-test    Siirrä /opt/gpu-starter-cpu:n asetukset GPU-asennukseen.
   --directory PATH   Asennuskansio (/opt/gpu-starter tai /opt/gpu-starter-cpu).
   --help             Näytä tämä ohje. Ei muuta järjestelmää.
 
@@ -30,6 +32,8 @@ source_url=""
 checksum=""
 install_dir=""
 cpu_test=false
+from_cpu_test=false
+cpu_dir=/opt/gpu-starter-cpu
 while (($#)); do
     case "$1" in
         --source|--sha256|--directory)
@@ -42,6 +46,7 @@ while (($#)); do
             shift 2 ;;
         --help|-h) usage; exit 0 ;;
         --cpu-test) cpu_test=true; shift ;;
+        --from-cpu-test) from_cpu_test=true; shift ;;
         *) echo "Tuntematon valinta: $1" >&2; exit 1 ;;
     esac
 done
@@ -63,6 +68,20 @@ fi
 }
 [[ $(uname -m) == x86_64 ]] || { echo "Tämä paketti on tarkoitettu x86_64-palvelimelle." >&2; exit 1; }
 [[ $install_dir =~ ^/[a-zA-Z0-9/_-]+$ && $install_dir != / ]] || { echo "Virheellinen asennuspolku." >&2; exit 1; }
+install_dir=$(realpath -m -- "$install_dir")
+[[ $install_dir != / ]] || { echo "Virheellinen asennuspolku." >&2; exit 1; }
+if $from_cpu_test; then
+    if $cpu_test || [[ $install_dir == "$(realpath -m -- "$cpu_dir")" ]]; then
+        echo "--from-cpu-test tarvitsee erillisen GPU-asennuskansion." >&2
+        exit 1
+    fi
+    if [[ ! -f $cpu_dir/compose.cpu.yaml || ! -f $cpu_dir/.env || -L $cpu_dir/.env ]]; then
+        echo "CPU-testiasennuksen määritykset puuttuvat: $cpu_dir" >&2
+        exit 1
+    fi
+    exec 9<"$cpu_dir/compose.cpu.yaml"
+    flock -n 9 || { echo "CPU-testiasennuksen päivitys on jo käynnissä." >&2; exit 1; }
+fi
 if [[ -n $source_url ]]; then
     [[ $source_url == https://* && $checksum =~ ^[a-fA-F0-9]{64}$ ]] || {
         echo "Verkkopaketti tarvitsee HTTPS-osoitteen ja --sha256-tarkistussumman." >&2; exit 1;
@@ -77,7 +96,26 @@ echo "[1/7] Esitarkistus ja asennustiedostot"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 tar
 work_dir=$(mktemp -d)
-trap 'rm -rf "$work_dir"' EXIT
+cutover=false
+cpu_was_running=false
+cpu_compose=(docker compose --project-directory "$cpu_dir" --env-file "$cpu_dir/.env" -f "$cpu_dir/compose.cpu.yaml")
+cleanup() {
+    local status=$?
+    if ((status != 0)) && $cutover; then
+        echo "GPU-hallinnan käynnistys epäonnistui. Palautetaan aiempi tila." >&2
+        if ! "${compose[@]}" stop launcher; then
+            echo "GPU-hallinnan pysäytys epäonnistui. Tarkista konttien tila." >&2
+        fi
+        if $cpu_was_running && ! "${cpu_compose[@]}" start launcher; then
+            echo "CPU-testihallinnan palautus epäonnistui. Tarkista konttien tila." >&2
+        fi
+    fi
+    rm -rf "$work_dir"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if [[ -n $source_url ]]; then
     curl --proto '=https' --proto-redir '=https' -fSL --retry 3 "$source_url" -o "$work_dir/package.tar.gz"
     printf '%s  %s\n' "$checksum" "$work_dir/package.tar.gz" | sha256sum --check --status || {
@@ -114,11 +152,14 @@ if [[ $package_dir != "$install_dir" ]]; then
     done
     cp "$package_dir/install.sh" "$install_dir/"
     # Olemassa olevan paikallisen .env:n asetukset säilytetään, tiedostoa ei tulosteta.
-    if [[ -f $package_dir/.env && -z $source_url ]]; then
+    if ! $from_cpu_test && [[ -f $package_dir/.env && -z $source_url ]]; then
         install -m 0600 "$package_dir/.env" "$install_dir/.env"
     fi
 fi
 cd "$install_dir"
+if $from_cpu_test && [[ ! -e .env && ! -L .env ]]; then
+    install -m 0600 "$cpu_dir/.env" .env
+fi
 python3 scripts/init_env.py .
 compose=(docker compose)
 if $cpu_test; then
@@ -187,19 +228,25 @@ else
     "${compose[@]}" run --rm --no-deps launcher python -m launcher.prepare
 fi
 echo "[7/7] Hallinnan käynnistys"
-"${compose[@]}" up -d launcher
-for ((attempt=1; attempt<=60; attempt++)); do
-    container_id=$("${compose[@]}" ps -q launcher)
-    if [[ -n $container_id && $(docker inspect --format '{{.State.Health.Status}}' "$container_id") == healthy ]]; then
-        echo "Valmis. Hallinta: http://PALVELIMEN-IP:80 (tai .env-tiedoston HTTP_PORT)."
-        echo "Salasana ja muut asetukset: $install_dir/.env (vain root)."
-        if $cpu_test; then
-            echo "CPU-testitila: kirjautuminen toimii, mutta malliajot ja vaihdot ovat simuloituja."
-        fi
-        echo "Käytä yksityisverkkoa, SSH-tunnelia tai HTTPS-välityspalvelinta. HTTP ei salaa salasanaa."
-        exit 0
+if $from_cpu_test; then
+    running_cpu=$("${cpu_compose[@]}" ps --status running -q launcher)
+    if [[ -n $running_cpu ]]; then
+        cpu_was_running=true
     fi
-    sleep 2
-done
-echo "Hallinta ei vastannut aikarajassa. Tarkista: cd $install_dir && ${compose[*]} logs launcher" >&2
-exit 1
+    cutover=true
+    if $cpu_was_running; then
+        echo "Vaihdetaan CPU-testihallinnasta GPU-hallintaan."
+        "${cpu_compose[@]}" stop launcher
+    fi
+fi
+if ! "${compose[@]}" up -d --wait --wait-timeout 120 launcher; then
+    echo "Hallinnan käynnistys epäonnistui. Tarkista: cd $install_dir && ${compose[*]} logs launcher" >&2
+    exit 1
+fi
+cutover=false
+echo "Valmis. Hallinta: http://PALVELIMEN-IP:80 (tai .env-tiedoston HTTP_PORT)."
+echo "Salasana ja muut asetukset: $install_dir/.env (vain root)."
+if $cpu_test; then
+    echo "CPU-testitila: kirjautuminen toimii, mutta malliajot ja vaihdot ovat simuloituja."
+fi
+echo "Käytä yksityisverkkoa, SSH-tunnelia tai HTTPS-välityspalvelinta. HTTP ei salaa salasanaa."
