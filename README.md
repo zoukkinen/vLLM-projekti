@@ -9,7 +9,7 @@ The project explores AI models and aims to support **text → image → 3D → B
 ## What the kit includes
 
 - A single `install.sh` installs Docker, the Compose plugin, and NVIDIA Container Toolkit, builds ComfyUI, and creates three stopped GPU environments.
-- The dashboard opens at `http://SERVER-IP:80` by default. It supports English (the default), Swedish, and German. The same browser remembers your choice after logout or a server restart, provided you use the same site address and retain site data. The password and server settings are stored in one `.env` file.
+- The dashboard opens at `http://SERVER-IP:80` by default. It supports English (the default), Swedish, German, and Finnish. The same browser remembers your choice after logout or a server restart, provided you use the same site address and retain site data. The password and server settings are stored in one `.env` file.
 - Models are downloaded from Hugging Face when selected. Model files and ComfyUI outputs are stored in Docker volumes.
 - The storage view shows cached models and incomplete downloads. Starting a model checks its disk space requirements first. You can delete models from the dashboard or opt in to automatic removal of the least recently used models.
 - The dashboard shows downloads, startup, errors, readiness, environment-specific API keys, and ready-to-use `curl` examples.

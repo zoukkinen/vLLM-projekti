@@ -18,7 +18,7 @@ The service listens only on `127.0.0.1`. Every startup generates a new password 
 
 ## What to check in the preview
 
-1. Try an incorrect password, then a valid one. Check logout and reload. Switch among English, Swedish, and German and check that the choice persists after reload, logout, and a server restart on the same origin. English is the default when no preference has been saved.
+1. Try an incorrect password, then a valid one. Check logout and reload. Switch among English, Swedish, German, and Finnish and check that the choice persists after reload, logout, and a server restart on the same origin. English is the default when no preference has been saved.
 2. Check the model choices for all three environments and the custom Hugging Face ID field. An empty custom model should prevent startup.
 3. Start a model and verify download, startup, and readiness states. Other start and stop buttons are disabled in the meantime.
 4. Switch environments. Only one card should show a running environment.
@@ -41,7 +41,7 @@ npm run test:ui
 
 The DOM tests use jsdom to run `app.js` with `i18n.js` and mocked network responses. They verify event handlers, state, model selection, errors, connection details, logout, and translation coverage. Use the Chromium test to check CSS layout and actual browser behavior.
 
-Use English `snake_case` keys in `i18n.js`, such as `show_connections`. Keep translation values in English, Swedish, and German order. For model-specific keys, replace hyphens in the catalog ID with underscores, as in `note_qwen_small`.
+Use English `snake_case` keys in `i18n.js`, such as `show_connections`. Keep translation values in English, Swedish, German, and Finnish order. For model-specific keys, replace hyphens in the catalog ID with underscores, as in `note_qwen_small`.
 
 The Chromium test starts its own preview server on a random local port, uses real dashboard HTTP responses, and restarts the server on the same origin to verify that the language preference survives:
 

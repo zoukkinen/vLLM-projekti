@@ -117,17 +117,20 @@ async function harness({ demo = false, savedLanguage } = {}) {
   };
 }
 
-test("the three translations use the same placeholders and cover the page", () => {
+test("translations use the same placeholders for every supported language and cover the page", () => {
   const dom = new JSDOM(html, { runScripts: "outside-only" });
   try {
-    const messages = dom.window.eval(translations + "\nmessages;");
+    const { messages, languageColumns } = dom.window.eval(translations + "\n({ messages, languageColumns });");
+    const options = dom.window.document.querySelectorAll("#language option");
+    assert.deepEqual([...options].map(({ value }) => value), Object.keys(languageColumns));
     const placeholders = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
     for (const [key, values] of Object.entries(messages)) {
       assert.match(key, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
-      assert.equal(values.length, 3, key);
+      assert.equal(values.length, Object.keys(languageColumns).length, key);
       assert.ok(values.every((value) => typeof value === "string" && value.trim()), key);
-      assert.deepEqual(placeholders(values[0]), placeholders(values[1]), key);
-      assert.deepEqual(placeholders(values[0]), placeholders(values[2]), key);
+      for (const value of values.slice(1)) {
+        assert.deepEqual(placeholders(value), placeholders(values[0]), key);
+      }
     }
     for (const attribute of ["data-i18n", "data-i18n-aria-label", "data-i18n-placeholder"]) {
       for (const element of dom.window.document.querySelectorAll(`[${attribute}]`)) {
@@ -152,6 +155,9 @@ test("model translations resolve from catalog IDs with hyphens", async (t) => {
   assert.equal(select.value, "qwen-small");
   assert.match(select.selectedOptions[0].textContent, /första test/);
   assert.notEqual(note.textContent, english[1]);
+  h.change("#language", "fi");
+  assert.equal(select.value, "qwen-small");
+  assert.match(note.textContent, /malli/i);
   h.change("#language", "en");
   assert.deepEqual([select.selectedOptions[0].textContent, note.textContent], english);
 });
@@ -175,7 +181,7 @@ test("language changes immediately and survives a new page", async (t) => {
   const h = await harness({ savedLanguage: "unsupported" });
   t.after(() => h.dom.window.close());
   assert.equal(h.window.document.documentElement.lang, "en");
-  assert.deepEqual([...h.$("#language").options].map(({ value }) => value), ["en", "sv", "de"]);
+  assert.deepEqual([...h.$("#language").options].map(({ value }) => value), ["en", "sv", "de", "fi"]);
   const english = h.$("#login-form label").textContent;
   h.change("#language", "sv");
   const swedish = h.$("#login-form label").textContent;
@@ -186,14 +192,19 @@ test("language changes immediately and survives a new page", async (t) => {
   assert.equal(h.window.document.documentElement.lang, "de");
   assert.notEqual(german, swedish);
   assert.notEqual(german, english);
+  h.change("#language", "fi");
+  assert.equal(h.window.document.documentElement.lang, "fi");
+  const finnish = h.$("#login-form label").textContent;
+  assert.match(finnish, /salasana/);
+  assert.notEqual(finnish, german);
   const savedLanguage = h.window.localStorage.getItem("gpu-studio-language");
-  assert.equal(savedLanguage, "de");
+  assert.equal(savedLanguage, "fi");
 
   const reopened = await harness({ savedLanguage });
   t.after(() => reopened.dom.window.close());
-  assert.equal(reopened.$("#language").value, "de");
-  assert.equal(reopened.window.document.documentElement.lang, "de");
-  assert.equal(reopened.$("#login-form label").textContent, german);
+  assert.equal(reopened.$("#language").value, "fi");
+  assert.equal(reopened.window.document.documentElement.lang, "fi");
+  assert.equal(reopened.$("#login-form label").textContent, finnish);
 });
 
 test("disk panel shows partial models, estimates space, and confirms deletion", async (t) => {
