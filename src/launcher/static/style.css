@@ -5,6 +5,7 @@
 .language-control{display:flex;align-items:center;gap:8px;margin-left:auto}
 .language-control label{margin:0}
 .language-control select{width:auto;padding:7px;min-height:34px}
+#update-result{overflow-wrap:anywhere}
 header .quiet{margin-left:0}
 button span[data-i18n]{float:none;margin-left:0}
 @media(max-width:600px){.language-control label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}header .quiet{padding:7px 8px}header{gap:8px}}

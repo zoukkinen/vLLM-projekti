@@ -13,6 +13,7 @@ The project explores AI models and aims to support **text → image → 3D → B
 - Models are downloaded from Hugging Face when selected. Model files and ComfyUI outputs are stored in Docker volumes.
 - The storage view shows cached models and incomplete downloads. Starting a model checks its disk space requirements first. You can delete models from the dashboard or opt in to automatic removal of the least recently used models.
 - The dashboard shows downloads, startup, errors, readiness, environment-specific API keys, and ready-to-use `curl` examples.
+- With the optional [host updater](docs/ui-managed-update-setup.md), an administrator can install compatible launcher releases from **Software updates**.
 - Open ComfyUI from the dashboard. Its HTTP and WebSocket traffic passes through the authenticated proxy.
 
 ## Server requirements

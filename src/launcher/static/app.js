@@ -11,6 +11,14 @@ let loginPending = false;
 let storageData = null;
 let storagePending = false;
 let storageRefreshed = 0;
+let updateStatus = null;
+let updateRelease;
+let updateRequest = null;
+let updateError = null;
+let updatePolling = false;
+let updateGeneration = 0;
+let updateStartUnconfirmed = false;
+let initialCommit = null;
 
 const dynamicText = new Map();
 
@@ -73,6 +81,13 @@ function showLogin() {
   lastStatus = null;
   storageData = null;
   storageRefreshed = 0;
+  updateStatus = null;
+  updateRelease = undefined;
+  updateRequest = null;
+  updateError = null;
+  updateStartUnconfirmed = false;
+  initialCommit = null;
+  updateGeneration++;
   dynamicText.clear();
   $("#storage-panel").hidden = true;
   $("#storage-details").open = false;
@@ -92,6 +107,7 @@ function showLogin() {
   $("#log-output").dataset.i18n = "log_prompt";
   $("#log-output").textContent = translate("log_prompt");
   $("#status-error").textContent = "";
+  renderUpdates();
   $("#show-connections").textContent = translate("show_connections");
   $("#feedback").hidden = true;
   document.querySelectorAll(".custom-model").forEach((input) => { input.value = ""; });
@@ -120,7 +136,7 @@ async function showStudio() {
   $("#studio").hidden = false;
   $("#logout").hidden = false;
   $("#feedback").hidden = true;
-  await refreshStatus();
+  await refreshDashboard();
 }
 
 function updateNote(card) {
@@ -166,11 +182,14 @@ function renderStatus(status) {
 }
 
 function renderControls() {
-  const busy = actionPending || lastStatus?.busy === true;
+  const maintenance = updateBlocksMutations();
+  const busy = actionPending || lastStatus?.busy === true || maintenance;
   document.querySelectorAll(".start").forEach((button) => { button.disabled = busy; });
+  document.querySelectorAll(".estimate-button").forEach((button) => { button.disabled = maintenance; });
   $("#stop").disabled = busy || lastStatus?.phase === "idle";
   $("#storage-controls").disabled = busy || storagePending || !storageData;
   $("#refresh-storage").disabled = storagePending;
+  renderUpdates();
 }
 
 async function refreshStatus() {
@@ -185,9 +204,147 @@ async function refreshStatus() {
     renderControls();
     if (connections) updateConnection();
     if (!demoMode && (finished || Date.now() - storageRefreshed >= 30000)) refreshStorage();
-  } catch (error) { feedback(() => errorText(error)); }
+  } catch (error) {
+    if (!updateBlocksMutations()) feedback(() => errorText(error));
+  }
   finally { polling = false; }
 }
+
+function updateBlocksMutations() {
+  return updateRequest === "start" || updateStartUnconfirmed || updateStatus?.job?.busy === true ||
+    (updateStatus?.configured === true && !updateStatus.available);
+}
+
+function modelIsStopped() {
+  const stopped = ["missing", "created", "exited", "dead"];
+  return lastStatus && !lastStatus.busy && !actionPending && !storagePending &&
+    Object.keys(names).every((project) => stopped.includes(lastStatus.containers?.[project]));
+}
+
+function safeReleaseLink(release) {
+  try {
+    const url = new URL(release.url);
+    const path = url.pathname.split("/");
+    if (url.origin === "https://github.com" && !url.username && !url.password && !url.search && !url.hash &&
+      path.length === 6 && /^[A-Za-z0-9_.-]+$/.test(path[1]) && /^[A-Za-z0-9_.-]+$/.test(path[2]) &&
+      path[3] === "releases" && path[4] === "tag" && path[5] === release.version) return url.href;
+  } catch { /* Leave the link hidden when delivery metadata has no valid URL. */ }
+  return null;
+}
+
+function updateText(selector, text) {
+  const element = $(selector);
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function renderUpdates() {
+  const { installed, configured, available, job } = updateStatus || {};
+  updateText("#installed-version", installed?.version
+    ? translate("installed_version", { version: installed.version }) : translate("installed_version_unknown"));
+  let availability = "";
+  if (updateStatus && !available) {
+    availability = translate(configured ? "updater_disconnected" : "updater_not_configured");
+  } else if (updateRequest === "check") {
+    availability = translate("checking_updates");
+  } else if (available && updateRelease === null) {
+    availability = translate("no_compatible_update");
+  }
+  updateText("#updates-availability", availability);
+  $("#check-updates").disabled = !available || Boolean(updateRequest) || updateBlocksMutations();
+  $("#update-release").hidden = !updateRelease;
+  updateText("#update-version", updateRelease ? translate("available_version", { version: updateRelease.version }) : "");
+  const safeLink = updateRelease ? safeReleaseLink(updateRelease) : null;
+  const link = $("#update-release-link");
+  if (safeLink) link.href = safeLink;
+  else link.removeAttribute("href");
+  link.hidden = !safeLink;
+  const notes = $("#update-release-notes");
+  updateText("#update-release-notes", updateRelease?.notes || "");
+  notes.hidden = !notes.textContent;
+  const canInstall = Boolean(updateRelease && available && !updateRequest && !updateBlocksMutations());
+  $("#install-update").disabled = !canInstall || !modelIsStopped();
+  updateText("#update-blocked", canInstall && !modelIsStopped() ? translate("stop_model_before_update") : "");
+  const progress = job && translate("update_phase_" + job.phase, {}, translate("update_phase_unknown"));
+  updateText("#update-result", job ? translate("update_job_result", { version: job.version, progress, id: job.id }) : "");
+  const error = updateError ? errorText(updateError)
+    : job?.error ? translate(job.error, {}, translate("update_job_error")) : "";
+  updateText("#update-error", error);
+  $("#update-error").hidden = !error;
+}
+
+function acceptUpdateStatus(result) {
+  updateStatus = {
+    ...result,
+    job: result.available || result.job ? result.job : updateStatus?.job,
+  };
+  if (Object.hasOwn(result, "release")) updateRelease = result.release;
+  if (result.available) {
+    if (updateStartUnconfirmed && result.job) updateError = null;
+    updateStartUnconfirmed = false;
+  }
+  const { installed, job } = updateStatus;
+  if (!initialCommit) initialCommit = installed?.commit;
+  if (job?.phase === "complete" && updateRelease?.version === installed?.version) updateRelease = null;
+  renderControls();
+  if (result.available && job?.phase === "complete" && installed?.commit && installed.commit !== initialCommit) {
+    initialCommit = installed.commit;
+    location.reload();
+  }
+}
+
+async function refreshUpdates() {
+  if (!csrf || updatePolling || updateRequest) return;
+  const session = csrf;
+  const generation = updateGeneration;
+  updatePolling = true;
+  try {
+    const result = await api("/api/updates/status");
+    if (session === csrf && generation === updateGeneration) acceptUpdateStatus(result);
+  } catch {
+    if (session === csrf && generation === updateGeneration && updateStatus?.configured) {
+      acceptUpdateStatus({ ...updateStatus, available: false });
+    }
+  } finally { updatePolling = false; }
+}
+
+function refreshDashboard() {
+  return Promise.all([refreshStatus(), refreshUpdates()]);
+}
+
+async function requestUpdate(action, version) {
+  const session = csrf;
+  updateGeneration++;
+  updateRequest = action;
+  updateError = null;
+  renderControls();
+  try {
+    const path = action === "check" ? "/api/updates/check" : "/api/updates";
+    const options = action === "check" ? { method: "POST" } : { method: "POST", body: JSON.stringify({ version }) };
+    const result = await api(path, options);
+    if (session === csrf) acceptUpdateStatus(result);
+  } catch (error) {
+    if (session === csrf) {
+      updateError = error;
+      if (action === "start" && ["network_error", "invalid_response"].includes(error.key)) {
+        updateStartUnconfirmed = true;
+      }
+    }
+  } finally {
+    if (session === csrf) {
+      updateRequest = null;
+      renderControls();
+    }
+  }
+}
+
+$("#check-updates").addEventListener("click", () => {
+  if (csrf && !$("#check-updates").disabled) requestUpdate("check");
+});
+$("#install-update").addEventListener("click", () => {
+  if (!csrf || $("#install-update").disabled) return;
+  const version = updateRelease.version;
+  if (window.confirm(translate("confirm_update", { version }))) requestUpdate("start", version);
+});
 
 $("#login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -262,7 +419,7 @@ document.querySelectorAll(".card").forEach((card) => {
     }
   });
   card.querySelector(".start").addEventListener("click", async () => {
-    if (actionPending || lastStatus?.busy) return;
+    if (actionPending || lastStatus?.busy || updateBlocksMutations()) return;
     const body = selectedModel(card);
     if (!body) return;
     actionPending = true;
@@ -367,14 +524,16 @@ async function loadStorage(action, body) {
 }
 
 function refreshStorage() { return loadStorage(); }
-function changeStorage(action, body) { return loadStorage(action, body); }
+function changeStorage(action, body) {
+  if (!updateBlocksMutations()) return loadStorage(action, body);
+}
 $("#refresh-storage").addEventListener("click", refreshStorage);
 $("#automatic-eviction").addEventListener("change", (event) => {
   changeStorage("policy", { enabled: event.currentTarget.checked });
 });
 
 $("#stop").addEventListener("click", async () => {
-  if (actionPending || lastStatus?.busy) return;
+  if (actionPending || lastStatus?.busy || updateBlocksMutations()) return;
   actionPending = true;
   renderControls();
   try { await api("/api/stop", { method: "POST" }); await refreshStatus(); }
@@ -491,6 +650,7 @@ $("#language").addEventListener("change", (event) => {
   if (lastStatus) renderStatus(lastStatus);
   if (connections) updateConnection();
   if (storageData) renderStorage(storageData);
+  renderUpdates();
   for (const [element, render] of dynamicText) element.textContent = render();
 });
 
@@ -498,4 +658,4 @@ $("#language").addEventListener("change", (event) => {
   try { csrf = (await api("/api/session")).csrf; await showStudio(); }
   catch { showLogin(); }
 })();
-setInterval(refreshStatus, 3000);
+setInterval(refreshDashboard, 3000);

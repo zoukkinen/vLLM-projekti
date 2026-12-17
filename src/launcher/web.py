@@ -2,8 +2,9 @@ import asyncio
 import hashlib
 import hmac
 import secrets
+import threading
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,6 +23,7 @@ from .auth import LoginLimiter
 from .manager import BusyError, Manager
 from .demo import DemoManager
 from .storage import StorageError
+from .updates import HostUpdater, RELEASE_PATH, VERSION_TAG, UpdaterUnavailable, installed_release
 
 
 STATIC = Path(__file__).parent / "static"
@@ -52,7 +54,34 @@ class StoragePolicy(BaseModel):
     enabled: bool
 
 
-def create_app(settings=None, manager=None):
+class UpdateRequest(BaseModel):
+    version: str = Field(max_length=96, pattern=f"^{VERSION_TAG}$")
+
+
+UPDATE_ERRORS = {
+    "update_busy": (409, "An update is already in progress."),
+    "update_invalid_version": (400, "The release version is invalid."),
+    "update_not_newer": (409, "Select a newer release."),
+    "update_model_active": (409, "Stop the active model before installing an update."),
+    "update_local_changes": (409, "Local configuration requires a manual update."),
+    "update_incompatible": (409, "This release requires a manual update."),
+    "update_insufficient_space": (409, "There is not enough disk space to prepare the update."),
+    "update_state_unavailable": (503, "The updater could not read the installation state."),
+    "update_unavailable": (503, "The host updater is unavailable."),
+    "update_check_failed": (502, "Could not check for a compatible, verified release."),
+    "release_service_unavailable": (502, "Could not check GitHub Releases."),
+    "release_download_failed": (502, "Could not download the release asset."),
+    "release_verification_failed": (502, "Could not verify the GitHub release."),
+    "invalid_release_manifest": (502, "The release manifest is invalid."),
+    "update_failed": (502, "The update failed. Check the host updater log."),
+    "update_rollback_failed": (503, "Recovery failed. Check the host updater log."),
+}
+
+
+def create_app(settings=None, manager=None, updater=None, release_path=RELEASE_PATH):
+    release = installed_release(release_path)
+    maintenance_lock = threading.Lock()
+
     @asynccontextmanager
     async def lifespan(app):
         app.state.settings = settings or Settings.from_env()
@@ -62,6 +91,7 @@ def create_app(settings=None, manager=None):
             app.state.manager = DemoManager(app.state.settings)
         else:
             app.state.manager = Manager(app.state.settings)
+        app.state.updater = (updater or HostUpdater()) if app.state.settings.updater_enabled else None
         await asyncio.to_thread(app.state.manager.reconcile)
         try:
             yield
@@ -104,6 +134,58 @@ def create_app(settings=None, manager=None):
         if not hmac.compare_digest(signature("csrf:" + token), csrf):
             raise HTTPException(403, Message("invalid_csrf", "Invalid CSRF token. Refresh the page."))
 
+    def update_error(code):
+        if not isinstance(code, str) or code not in UPDATE_ERRORS:
+            code = "update_failed"
+        status, message = UPDATE_ERRORS[code]
+        return HTTPException(status, Message(code, message))
+
+    def update_call(action, version=None):
+        host = app.state.updater
+        if host is None:
+            raise update_error("update_unavailable")
+        try:
+            result = host.request(action, version)
+        except UpdaterUnavailable as exc:
+            raise update_error("update_unavailable") from exc
+        if "error" in result:
+            raise update_error(result["error"])
+        if "job" not in result or (result["job"] is not None
+                and (not isinstance(result["job"], dict) or type(result["job"].get("busy")) is not bool)):
+            raise update_error("update_state_unavailable")
+        return result
+
+    def update_view(result, available):
+        view = {"configured": app.state.updater is not None, "available": available,
+                "installed": {"version": release.get("version"), "commit": release.get("commit")}, "job": None}
+        job = result.get("job")
+        if isinstance(job, dict):
+            view["job"] = {key: job[key] for key in ("id", "version", "phase", "busy", "error") if key in job}
+        candidate = result.get("release")
+        if "release" in result:
+            view["release"] = ({key: candidate.get(key) for key in ("version", "notes", "url")}
+                               if isinstance(candidate, dict) else None)
+        return view
+
+    @contextmanager
+    def guarded_mutation(request, *, update=False):
+        require_mutation(request)
+        if app.state.updater is None:
+            if update:
+                raise update_error("update_unavailable")
+            yield
+            return
+        if not maintenance_lock.acquire(blocking=False):
+            raise HTTPException(409, Message("operation_busy", "The previous operation is still in progress."))
+        try:
+            if not update:
+                status = update_call("status")
+                if status["job"] and status["job"]["busy"]:
+                    raise update_error("update_busy")
+            yield
+        finally:
+            maintenance_lock.release()
+
     def bearer_valid(request, project):
         expected = "Bearer " + app.state.settings.key_for(project)
         return hmac.compare_digest(request.headers.get("authorization", ""), expected)
@@ -122,8 +204,39 @@ def create_app(settings=None, manager=None):
         return response
 
     @app.get("/healthz")
-    def healthz():
-        return {"status": "ok", "mode": "demo" if getattr(app.state.manager, "is_demo", False) else "gpu"}
+    def healthz(request: Request):
+        state = {"status": "ok", "mode": "demo" if getattr(app.state.manager, "is_demo", False) else "gpu"}
+        if request.client and request.client.host in {"127.0.0.1", "::1"}:
+            state.update(release)
+        return state
+
+    @app.get("/api/updates/status")
+    def updates_status(request: Request):
+        require_session(request)
+        try:
+            return update_view(update_call("status"), True)
+        except HTTPException:
+            return update_view({}, False)
+
+    @app.post("/api/updates/check")
+    def updates_check(request: Request):
+        require_mutation(request)
+        return update_view(update_call("check"), True)
+
+    @app.post("/api/updates", status_code=202)
+    def updates_start(body: UpdateRequest, request: Request):
+        with guarded_mutation(request, update=True):
+            manager = app.state.manager
+            if not manager.operation.acquire(blocking=False):
+                raise HTTPException(409, Message("operation_busy", "The previous operation is still in progress."))
+            try:
+                status = manager.snapshot()
+                if status["busy"] or any(status["containers"].get(project) not in
+                                         {"created", "exited", "dead", "missing"} for project in PROJECTS):
+                    raise update_error("update_model_active")
+                return update_view(update_call("start", body.version), True)
+            finally:
+                manager.operation.release()
 
     @app.get("/")
     def index():
@@ -184,42 +297,42 @@ def create_app(settings=None, manager=None):
 
     @app.post("/api/storage/estimate")
     def storage_estimate(body: Start, request: Request):
-        require_mutation(request)
-        return storage_call("storage_estimate", body.project, body.model_id, body.custom_repo)
+        with guarded_mutation(request):
+            return storage_call("storage_estimate", body.project, body.model_id, body.custom_repo)
 
     @app.post("/api/storage/delete")
     def storage_delete(body: StorageModel, request: Request):
-        require_mutation(request)
-        return storage_call("update_storage", "delete", body.repo)
+        with guarded_mutation(request):
+            return storage_call("update_storage", "delete", body.repo)
 
     @app.post("/api/storage/pin")
     def storage_pin(body: StoragePin, request: Request):
-        require_mutation(request)
-        return storage_call("update_storage", "pin", body.repo, body.pinned)
+        with guarded_mutation(request):
+            return storage_call("update_storage", "pin", body.repo, body.pinned)
 
     @app.post("/api/storage/policy")
     def storage_policy(body: StoragePolicy, request: Request):
-        require_mutation(request)
-        return storage_call("update_storage", "policy", None, body.enabled)
+        with guarded_mutation(request):
+            return storage_call("update_storage", "policy", None, body.enabled)
 
     @app.post("/api/start", status_code=202)
     def start(body: Start, request: Request):
-        require_mutation(request)
-        try:
-            app.state.manager.submit(body.project, body.model_id, body.custom_repo)
-        except ValueError as exc:
-            raise HTTPException(400, exception_message(exc)) from exc
-        except BusyError as exc:
-            raise HTTPException(409, exception_message(exc)) from exc
+        with guarded_mutation(request):
+            try:
+                app.state.manager.submit(body.project, body.model_id, body.custom_repo)
+            except ValueError as exc:
+                raise HTTPException(400, exception_message(exc)) from exc
+            except BusyError as exc:
+                raise HTTPException(409, exception_message(exc)) from exc
         return {"accepted": True}
 
     @app.post("/api/stop", status_code=202)
     def stop(request: Request):
-        require_mutation(request)
-        try:
-            app.state.manager.submit()
-        except BusyError as exc:
-            raise HTTPException(409, exception_message(exc)) from exc
+        with guarded_mutation(request):
+            try:
+                app.state.manager.submit()
+            except BusyError as exc:
+                raise HTTPException(409, exception_message(exc)) from exc
         return {"accepted": True}
 
     @app.get("/api/logs/{project}")
