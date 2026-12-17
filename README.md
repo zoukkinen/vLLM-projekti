@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**v0.1.0-alpha.2 — NVIDIA GPU -esijulkaisu.** CPU-esikatselu on testattu Ubuntu-palvelimella. Mallien GPU-ajot odottavat varmennusta.
+**v0.1.0-alpha.3 — NVIDIA GPU -esijulkaisu.** CPU-esikatselu on testattu Ubuntu-palvelimella. Mallien GPU-ajot odottavat varmennusta.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -89,7 +89,7 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lataa [v0.1.0-alpha.2-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.2) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
+Lataa [v0.1.0-alpha.3-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.3) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
 Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 

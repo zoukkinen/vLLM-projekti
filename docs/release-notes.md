@@ -1,4 +1,4 @@
-# GPU Studio v0.1.0-alpha.2
+# GPU Studio v0.1.0-alpha.3
 
 NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, vLLM-Omnin ja ComfyUI:n ja käynnistää salasanalla suojatun hallinnan. Mallipainot ladataan ensimmäisen mallivalinnan yhteydessä.
 
@@ -16,7 +16,7 @@ Jos palvelimella on GPU Studion CPU-esikatselu hakemistossa `/opt/gpu-starter-cp
 sudo bash install.sh --from-cpu-test
 ```
 
-Päivitys säilyttää tunnukset ja porttiasetukset. CPU-esikatselu pysäytetään GPU-imagejen valmistuttua, ja asennin yrittää käynnistää sen uudelleen, jos GPU-hallinnan käynnistys epäonnistuu. Lisätiedot ja palautuskomennot löytyvät [ylläpito-ohjeesta](https://github.com/zoukkinen/vLLM-projekti/blob/v0.1.0-alpha.2/docs/operations.md#päivitys-cpu-esikatselusta-nvidia-gpu-tilaan).
+Päivitys säilyttää tunnukset ja porttiasetukset. CPU-esikatselu pysäytetään GPU-imagejen valmistuttua, ja asennin yrittää käynnistää sen uudelleen, jos GPU-hallinnan käynnistys epäonnistuu. Lisätiedot ja palautuskomennot löytyvät [ylläpito-ohjeesta](https://github.com/zoukkinen/vLLM-projekti/blob/v0.1.0-alpha.3/docs/operations.md#päivitys-cpu-esikatselusta-nvidia-gpu-tilaan).
 
 `--cpu-test` on käytettävissä Ubuntu-koneilla ilman GPU:ta. Tilassa simuloidaan mallien käynnistys ja vaihdot.
 

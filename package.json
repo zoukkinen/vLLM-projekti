@@ -2,7 +2,7 @@
   "name": "gpu-studio-ui-checks",
   "private": true,
   "scripts": {
-    "test:ui": "node --test --test-isolation=none tests/ui/*.test.cjs"
+    "test:ui": "node --test tests/ui/*.test.cjs"
   },
   "devDependencies": {
     "jsdom": "26.1.0"
