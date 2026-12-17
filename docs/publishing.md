@@ -7,7 +7,7 @@ Julkinen lähdekoodi on [zoukkinen/vLLM-projekti-repositoriossa](https://github.
 Suorita julkaistavasta puhtaasta Git-tarkistuksesta sen jälkeen, kun sama commit on GitHubissa:
 
 ```bash
-version=v0.1.0-alpha.4
+version=v0.1.0-alpha.5
 repo=zoukkinen/vLLM-projekti
 bash scripts/package.sh "$repo" "$version"
 (cd dist && sha256sum --check gpu-starter.tar.gz.sha256)

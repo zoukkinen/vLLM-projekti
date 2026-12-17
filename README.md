@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**v0.1.0-alpha.4 — NVIDIA GPU -esijulkaisu.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
+**Lähdekoodin versio v0.1.0-alpha.5.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -90,7 +90,7 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lataa [v0.1.0-alpha.4-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.4) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
+Lataa uusimman julkaistun esijulkaisun [v0.1.0-alpha.4](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.4) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
 Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 
