@@ -1,5 +1,7 @@
 # Asennuksen ylläpito ja vianmääritys
 
+Tämän sivun Docker-komennot koskevat NVIDIA-profiilia. GPU:ttoman testin komennot ja `compose.cpu.yaml`-profiili löytyvät [Ubuntu-VM-ohjeesta](ubuntu-vm.md).
+
 ## Mitä asennin muuttaa?
 
 `install.sh` on tarkoitettu erilliselle Ubuntu LTS -testipalvelimelle. Se tarvitsee root-oikeudet. Se kopioi projektin oletuksena `/opt/gpu-starter`-hakemistoon, luo `.env`-tiedoston oikeuksin `0600`, asentaa puuttuvan Docker Enginen virallisesta apt-lähteestä sekä NVIDIA Container Toolkitin NVIDIA:n apt-lähteestä.
@@ -8,7 +10,7 @@ Olemassa olevaa Docker-asennusta käytetään, jos Engine ja Compose ovat toimiv
 
 Seuraavaksi asennin testaa GPU:n näkyvyyden CUDA-kontissa, rakentaa hallinnan ja ComfyUI:n, lataa vLLM- ja Omni-imaget sekä luo kolme GPU-konttia. GPU-kontit jäävät pysäytetyiksi. Vain hallintakontti käynnistyy automaattisesti palvelimen uudelleenkäynnistyksessä.
 
-Uudelleenajo asennuskansiosta säilyttää `.env`-asetukset. Jos hallinta on jo käynnissä, pysäytä ensin GPU-ympäristö käyttöliittymästä ja hallinta komennolla `docker compose stop launcher`; muutoin ohjaimen lukko estää valmistelevan prosessin. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota.
+Asennuskansio on rootin omistama ja sen oikeudet ovat `0700`. Avaa `sudo -i` ennen `cd /opt/gpu-starter` -komentoa ja palaa lopuksi tavalliseen komentotulkkiin komennolla `exit`. Uudelleenajo asennuskansiosta säilyttää `.env`-asetukset. Jos hallinta on jo käynnissä, pysäytä ensin GPU-ympäristö käyttöliittymästä ja hallinta komennolla `docker compose stop launcher`; muutoin ohjaimen lukko estää valmistelevan prosessin. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota.
 
 ## Portit ja tunnukset
 
@@ -22,8 +24,10 @@ Vain hallintakontin `8080` julkaistaan palvelimen porttiin `HTTP_PORT`, oletukse
 Salasanan vaihtaminen mitätöi aiemmat kirjautumisistunnot. `API_KEY`-arvon vaihtaminen vaihtaa kaikki kolme API-avainta. Luo satunnainen arvo esimerkiksi `openssl rand -hex 32` -komennolla. Käynnistä hallinta uudelleen asetuksen muuttamisen jälkeen:
 
 ```bash
+sudo -i
 cd /opt/gpu-starter
-sudo docker compose up -d --force-recreate launcher
+docker compose up -d --force-recreate launcher
+exit
 ```
 
 Uudelleen käynnistyvä ohjain pysäyttää hallitsemansa GPU-kontit alkutilan varmistamiseksi. Se ei jatka viimeistä mallia automaattisesti. Salaisuuksia ei tallenneta `last-run.json`-tiedostoon eikä niitä tulosteta käyttöliittymän lokiin.
@@ -47,19 +51,25 @@ Vaiheet ovat `stopping → downloading → starting → ready`. Käyttövalmius 
 Pitkän latauksen aikana uutta toimintoa tai peruutusta ei hyväksytä. Latauksen voi katkaista ylläpitotilanteessa pysäyttämällä hallintakontin. Sen jälkeen pysäytä myös GPU-kontit. Hugging Face -välimuisti mahdollistaa osittaisten latausten jatkamisen kirjaston tukemalla tavalla.
 
 ```bash
-sudo docker compose logs --tail=100 launcher
-sudo docker logs --tail=100 gpu-starter-vllm
-sudo docker logs --tail=100 gpu-starter-omni
-sudo docker logs --tail=100 gpu-starter-comfyui
+sudo -i
+cd /opt/gpu-starter
+docker compose logs --tail=100 launcher
+docker logs --tail=100 gpu-starter-vllm
+docker logs --tail=100 gpu-starter-omni
+docker logs --tail=100 gpu-starter-comfyui
 nvidia-smi
 df -h
+exit
 ```
 
 Poikkeustilanteessa pysäytä kaikki ilman hallintaa:
 
 ```bash
-sudo docker compose stop launcher
-sudo docker stop gpu-starter-vllm gpu-starter-omni gpu-starter-comfyui
+sudo -i
+cd /opt/gpu-starter
+docker compose stop launcher
+docker stop gpu-starter-vllm gpu-starter-omni gpu-starter-comfyui
+exit
 ```
 
 `docker compose down` pysäyttää vain Compose-hallinnan. SDK:lla luodut GPU-kontit täytyy pysäyttää erikseen. Älä käynnistä niitä käsin normaaliajossa, koska silloin ohjaimen sarjoitus voidaan ohittaa. Muut palvelimen GPU-prosessit eivät kuulu tähän hallintaan.
@@ -71,8 +81,11 @@ Docker-volumet ovat `gpu-starter-state`, `gpu-starter-hf`, `gpu-starter-comfy-mo
 Varmuuskopioi `.env`, `config/models.json`, state ja ComfyUI:n input/output/user-volumet ennen päivitystä. Pysäytä ympäristöt, päivitä lähdetiedostot hallitusti ja säilytä paikallinen `.env`. Rakenna uudelleen:
 
 ```bash
-sudo docker compose --profile build build
-sudo docker compose up -d --force-recreate launcher
+sudo -i
+cd /opt/gpu-starter
+docker compose --profile build build
+docker compose up -d --force-recreate launcher
+exit
 ```
 
 Mallipalveluimagejen muuttaminen `.env`:ssä vaikuttaa seuraavaan käynnistykseen; puuttuva image ladataan automaattisesti. Lukitse varmennettu image digestillä, kun GPU-testi onnistuu. Mallin todellinen Hugging Face -commit ja käytetty image-ID kirjautuvat viimeisestä onnistuneesta ajosta state-volumen `last-run.json`-tiedostoon. `main`-revisio voi vaihtua seuraavassa latauksessa; määritä luetteloon commit toistettavaa ajoa varten.

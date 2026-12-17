@@ -8,25 +8,19 @@ Käytä Ubuntu Server 22.04-, 24.04- tai 26.04 LTS -versiota ja x86_64-arkkiteht
 
 Virtuaalikone tarvitsee internetyhteyden Dockerin ja Python-riippuvuuksien lataamiseen. Ota SSH käyttöön ja selvitä VM:n IP-osoite. GPU:n läpivientiä tai NVIDIA-ajuria ei tarvita.
 
-## Paketin siirto ja asennus
+## Asennus GitHubista virtuaalikoneeseen
 
-Muodosta paketti työasemalla projektihakemistossa:
-
-```bash
-bash scripts/package.sh
-scp dist/gpu-starter.tar.gz KAYTTAJA@VM-IP:~/
-```
-
-Korvaa `KAYTTAJA@VM-IP` VM:n SSH-kohteella. Paketti ei sisällä työaseman `.env`:iä tai sen salasanoja.
-
-Suorita virtuaalikoneessa:
+Suorita seuraavat komennot Ubuntu-virtuaalikoneen terminaalissa tai SSH-yhteydellä siihen:
 
 ```bash
-mkdir -p ~/gpu-starter-source
-tar -xzf ~/gpu-starter.tar.gz -C ~/gpu-starter-source
-cd ~/gpu-starter-source
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
+git clone https://github.com/zoukkinen/vLLM-projekti.git
+cd vLLM-projekti
 sudo bash install.sh --cpu-test
 ```
+
+Työasemalta ei tarvitse muodostaa tai siirtää pakettia. Git-klooni ei sisällä työaseman `.env`:iä tai sen salasanoja. Jos hakemisto on jo olemassa, käytä nykyistä lähdekansiota uuden kloonauksen sijaan.
 
 Asennin kopioi tiedostot hakemistoon `/opt/gpu-starter-cpu`, luo omat satunnaiset tunnukset ja käynnistää vain hallintakontin. Compose-projekti `gpu-starter-cpu` ja state-volume `gpu-starter-cpu-state` ovat erillään GPU-asennuksesta.
 
@@ -42,11 +36,13 @@ sudo nano /opt/gpu-starter-cpu/.env
 
 Avaa työaseman selaimessa `http://VM-IP` ja käytä `ADMIN_PASSWORD`-arvoa. Tämä on eri salasana kuin työaseman paikallisessa esikatselussa. Näkymän ESIKATSELU-ilmoitus kuuluu CPU-testitilaan.
 
-Jos VM:n portti 80 on jo käytössä, vaihda sen `.env`:iin `HTTP_PORT=8080` ja luo hallinta uudelleen:
+Jos VM:n portti 80 on jo käytössä, vaihda sen `.env`:iin `HTTP_PORT=8080` ja luo hallinta uudelleen root-komentotulkissa:
 
 ```bash
+sudo -i
 cd /opt/gpu-starter-cpu
-sudo docker compose -f compose.cpu.yaml up -d --force-recreate launcher
+docker compose -f compose.cpu.yaml up -d --force-recreate launcher
+exit
 ```
 
 Silloin osoite on `http://VM-IP:8080`. NAT-verkko voi edellyttää VM-ohjelman porttiohjausta. Käytä yksityistä VM-verkkoa tai SSH-tunnelia; HTTP ei salaa tunnuksia.
@@ -61,13 +57,15 @@ Silloin osoite on `http://VM-IP:8080`. NAT-verkko voi edellyttää VM-ohjelman p
 - VM:n uudelleenkäynnistyksen jälkeen hallinta käynnistyy ja simuloidut mallipalvelut odottavat uutta valintaa.
 - `.env`-tunnukset säilyvät hallintakontin uudelleenluonnissa.
 
-Tarkista tila ja loki virtuaalikoneessa:
+Asennuskansio on rootin omistama (`0700`), joten avaa ylläpitoa varten root-komentotulkki. Tarkista tila ja loki virtuaalikoneessa:
 
 ```bash
+sudo -i
 cd /opt/gpu-starter-cpu
-sudo docker compose -f compose.cpu.yaml ps
-sudo docker compose -f compose.cpu.yaml logs --tail=100 launcher
+docker compose -f compose.cpu.yaml ps
+docker compose -f compose.cpu.yaml logs --tail=100 launcher
 curl -fsS http://127.0.0.1/healthz
+exit
 ```
 
 Terveysvastauksessa pitää näkyä `"status":"ok"` ja `"mode":"demo"`. Käytä URL:ssa valitsemaasi porttia, jos muutit oletusta.

@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**v0.1.0-alpha.1 — testaukseen tarkoitettu esijulkaisu.** Hallinnan simulaatio on testattu; puhdas Ubuntu-VM-asennus ja oikeat GPU-ajot odottavat varmennusta.
+**v0.1.0-alpha.1 — testaukseen tarkoitettu alpha-kehitysversio.** Hallinnan simulaatio on testattu; puhdas Ubuntu-VM-asennus ja oikeat GPU-ajot odottavat varmennusta.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -17,11 +17,67 @@ Tavoitteena on testata tekoälyn mahdollisuuksia ja myöhemmin toteuttaa **tekst
 ## Palvelimen vaatimukset
 
 - Erillinen **Ubuntu Server 22.04, 24.04 tai 26.04 LTS / x86_64** -testipalvelin.
-- NVIDIA GPU ja toimiva, konttien CUDA-versiolle sopiva ajuri. `nvidia-smi` toimii ennen asennusta. Asennin ei asenna GPU-ajuria.
+- NVIDIA-profiilissa GPU ja toimiva, konttien CUDA-versiolle sopiva ajuri. `nvidia-smi` toimii ennen asennusta. Asennin ei asenna GPU-ajuria.
 - Root-/sudo-oikeudet, internetyhteys ja riittävä levytila Docker-imageille, mallipainoille ja latausvälimuistille. Suurilla malleilla varaa satoja gigatavuja; ComfyUI-mallista voi tulla myös erillinen kopio.
 - Mallin edellyttämä GPU- ja keskusmuisti. RTX PRO 6000 Blackwell 96 GB on projektin tavoitelaitteisto; sitä ei ole vielä testattu tällä paketilla.
 
+## Asennus GitHubista
+
+Aja Ubuntu-palvelimella tai Ubuntu-virtuaalikoneessa:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
+git clone https://github.com/zoukkinen/vLLM-projekti.git
+cd vLLM-projekti
+```
+
+Valitse tämän jälkeen yksi alla olevista asennustavoista. Asennin asentaa muut tarvitsemansa työkalut itse. Jos lähdekoodi on jo koneella, siirry sen hakemistoon; älä kloonaa samaan kansioon uudelleen.
+
+### Ubuntu-VM ilman GPU:ta
+
+```bash
+sudo bash install.sh --cpu-test
+```
+
+Tämä asentaa Dockerin ja hallinnan hakemistoon `/opt/gpu-starter-cpu`. Kaikki kolme mallipalvelua ovat simuloituja: NVIDIA-ajuria, GPU:ta tai mallilatauksia ei tarvita. Tämä tila ei tee oikeita malliajoja CPU:lla. Hallintakontilla ei ole Docker-socketia.
+
+Avaa **http://VM-IP**. Katso kirjautumissalasana `ADMIN_PASSWORD`-riviltä:
+
+```bash
+sudo nano /opt/gpu-starter-cpu/.env
+```
+
+Virtuaalikoneen verkko, portin vaihtaminen ja hyväksymiskriteerit: [docs/ubuntu-vm.md](docs/ubuntu-vm.md).
+
+### Ubuntu-palvelin NVIDIA-GPU:lla
+
+Varmista ensin, että `nvidia-smi` toimii. Asennin ei asenna GPU-ajuria.
+
+```bash
+nvidia-smi
+sudo bash install.sh
+```
+
+Asennuspolku on `/opt/gpu-starter`. Avaa **http://PALVELIMEN-IP** ja katso salasana palvelimella:
+
+```bash
+sudo nano /opt/gpu-starter/.env
+```
+
+Asennin voi käynnistää Dockerin uudelleen, jos NVIDIA-runtime pitää ottaa käyttöön. Molemmissa asennustavoissa hallinnan oletusportti on 80. Asennin ei ylikirjoita toista, ei-tyhjää kohdekansiota. Lisävalinnat: `bash install.sh --help`.
+
+### Tunnukset ja paikalliset asetukset
+
+Asennin luo vahvan satunnaisen salasanan ja muut puuttuvat salaisuudet. Tuore Git-klooni ei sisällä `.env`:iä. Jos haluat määritellä asetukset ennen asennusta, kopioi `.env.example` nimelle `.env` lähdekansiossa ja muokkaa sitä. Asennin kopioi nämä asetukset asennuskansioon.
+
+Käytä salasanassa vähintään 16 merkkiä; tyhjä arvo generoidaan. Kirjoita asetukset `KEY=value`-muodossa ilman lainausmerkkejä, `$`-merkkiä tai shell-komentoja. `.env` ei kuulu GitHubiin.
+
+Asennuskansio on rootin omistama ja sen oikeudet ovat `0700`. Ylläpidon komennot ja asetusten voimaantulo: [docs/operations.md](docs/operations.md).
+
 ## Paikallinen käyttöliittymäesikatselu ilman GPU:ta
+
+Projektihakemistossa:
 
 ```bash
 python3 -m venv .venv
@@ -33,53 +89,15 @@ Avaa **http://127.0.0.1:8080** ja käytä käynnistysterminaalissa näkyvää es
 
 Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjautuminen ja hallinnan rajapinnat ovat oikeita, mutta GPU-palvelut simuloidaan. API-avaimet ovat testiarvoja ja ComfyUI-editori ei ole käytössä. Tarkka testausohje: [docs/ui-testing.md](docs/ui-testing.md).
 
-## Asennus projektihakemistosta
+## GitHub Releases -asennin
 
-Lataa tai kloonaa koko projekti Ubuntu-palvelimelle ja suorita sen hakemistossa:
+Lähdekoodi on julkaistu [GitHub-repositorioon](https://github.com/zoukkinen/vLLM-projekti). Käytä yllä olevaa Git-klooniin perustuvaa asennusta. GitHubin juuren `install.sh` tarvitsee muut projektitiedostot samasta lähdekansiosta, joten pelkän tiedoston lataaminen ei riitä.
 
-```bash
-sudo bash install.sh
-```
-
-Asennuspolku on oletuksena `/opt/gpu-starter`. Asennin luo vahvan satunnaisen salasanan ja muut puuttuvat salaisuudet. Avaa `.env` palvelimella:
-
-```bash
-sudo nano /opt/gpu-starter/.env
-```
-
-Voit myös ennen asennusta kopioida `.env.example`-tiedoston nimelle `.env` ja asettaa haluamasi salasanan. Käytä vähintään 16 merkkiä; tyhjä arvo generoidaan. Arvot kirjoitetaan `KEY=value`-muodossa ilman lainausmerkkejä, `$`-merkkiä tai shell-komentoja. `.env` ei kuulu GitHubiin.
-
-Asennin voi käynnistää Dockerin uudelleen, jos NVIDIA-runtime pitää ottaa käyttöön. Olemassa olevaa ei-tyhjää kohdekansiota ei ylikirjoiteta. Lisävalinnat: `bash install.sh --help`.
-
-## Asennuksen testi Ubuntu-VM:ssä ilman GPU:ta
-
-```bash
-sudo bash install.sh --cpu-test
-```
-
-Tämä asentaa Dockerin ja hallinnan hakemistoon `/opt/gpu-starter-cpu`. Kaikki kolme mallipalvelua ovat simuloituja; NVIDIA-ajuria, GPU:ta tai mallilatauksia ei tarvita. Se ei tee oikeita malliajoja CPU:lla. Hallinta käyttää VM:n omaa `.env`-salasanaa ja oletuksena porttia 80. Testitilan kontilla ei ole Docker-socketia.
-
-Virtuaalikoneen valmistelu, paketin siirto ja testin hyväksymiskriteerit: [docs/ubuntu-vm.md](docs/ubuntu-vm.md).
-
-## Yksi ladattava julkaisuasennin
-
-Kun repositorion GitHub-osoite ja julkaisutunniste on valittu, ylläpitäjä muodostaa paketin:
-
-```bash
-bash scripts/package.sh zoukkinen/vLLM-projekti v0.1.0-alpha.1
-```
-
-Lataa GitHub Releases -julkaisuun `dist/install.sh`, `dist/gpu-starter.tar.gz` ja tarkistussummatiedosto. Julkaisuasennin sisältää juuri tämän paketin osoitteen ja SHA-256:n. Palvelimen käyttäjä lataa vain `install.sh`-tiedoston ja suorittaa `sudo bash install.sh`: asennin lataa ja tarkistaa loput itse.
-
-Ensimmäisen julkaisun kohde on `zoukkinen/vLLM-projekti` ja versio `v0.1.0-alpha.1`. Julkaisun valmistelu ja yhden komennon julkaisu: [docs/publishing.md](docs/publishing.md). Ilman julkaisutietoja `bash scripts/package.sh` tuottaa paikallisen tar.gz-paketin ja tarkistussumman.
-
-Vaihtoehtoisesti lähdeasentimelle voi antaa julkaistun paketin suoraan:
-
-```bash
-sudo bash install.sh --source https://OMA-JULKAISU/gpu-starter.tar.gz --sha256 PAKETIN_SHA256
-```
+Erillinen latausasennin tulee käyttöön, kun [Releases-sivulle](https://github.com/zoukkinen/vLLM-projekti/releases) julkaistaan paketoitu `install.sh`, `gpu-starter.tar.gz` ja tarkistussumma. Releases-liitteitä ei ollut vielä 17.12.2026 tehdyssä tarkistuksessa. Ylläpitäjän pakkaus- ja julkaisuohje: [docs/publishing.md](docs/publishing.md).
 
 ## Ensimmäinen käyttökerta
+
+Seuraavat vaiheet koskevat NVIDIA-profiilia. CPU-testissä voit kokeilla hallinnan samoja valintoja simuloidusti; oikeat mallivastaukset ja ComfyUI-editori eivät ole käytössä.
 
 1. Avaa hallinta ja kirjaudu `.env`:n `ADMIN_PASSWORD`-arvolla.
 2. Valitse vLLM ja pieni **Qwen2.5 1.5B Instruct**. Käynnistä ja odota käyttövalmiutta.

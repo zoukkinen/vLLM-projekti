@@ -1,28 +1,25 @@
-# Ensimmäisen GitHub-julkaisun tekeminen
+# GitHub Releases -julkaisun tekeminen
 
-Kohde on henkilökohtaisen tilin julkinen `zoukkinen/vLLM-projekti`. Ensimmäinen versio on `v0.1.0-alpha.1`, koska oikeat VM- ja GPU-ajot ovat vielä varmistamatta. Julkaisu sisältää testausohjeet ja rajaukset.
+Lähdekoodi on julkaistu henkilökohtaisen tilin julkiseen [zoukkinen/vLLM-projekti-repositorioon](https://github.com/zoukkinen/vLLM-projekti). Erillistä Releases-julkaisua ei ollut vielä 17.12.2026 tehdyssä tarkistuksessa. Käyttäjän nykyinen asennustapa on [Git-klooni ja paikallinen asennin](../README.md#asennus-githubista).
 
-## Julkaisu omasta terminaalista
+Ensimmäisen Releases-version tunnisteeksi on valmisteltu `v0.1.0-alpha.1`, koska oikeat VM- ja GPU-ajot ovat vielä varmistamatta. Julkaisun rajaukset ovat [julkaisutekstissä](release-notes.md).
 
-Tarvitset Gitin, GitHub CLI:n (`gh`) ja Python 3:n. Projektihakemistossa:
+## Releases-julkaisu nykyiseen repositoryyn
+
+Varmista ennen pakkaamista, että paikallinen lähdekoodi on sama kuin GitHubin `main`-haarassa. Aja projektihakemistossa:
 
 ```bash
 gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web
-bash scripts/publish.sh zoukkinen/vLLM-projekti
+bash scripts/package.sh zoukkinen/vLLM-projekti v0.1.0-alpha.1
+(cd dist && sha256sum --check gpu-starter.tar.gz.sha256)
+gh release create v0.1.0-alpha.1 \
+  --repo zoukkinen/vLLM-projekti --target main --prerelease \
+  --title "GPU Studio v0.1.0-alpha.1" \
+  --notes-file docs/release-notes.md \
+  dist/install.sh dist/gpu-starter.tar.gz dist/gpu-starter.tar.gz.sha256
 ```
 
-Jos CLI on jo kirjautunut oikealle tilille ja tarvittavat oikeudet ovat käytössä, jälkimmäinen komento riittää. Kirjautumistunnuksia ei tarvitse lähettää keskusteluun.
-
-Julkaisuskripti:
-
-1. Varmistaa GitHub-yhteyden ja sen, että kohde kuuluu kirjautuneelle henkilökohtaiselle tilille.
-2. Keskeyttää, jos samanniminen repository on jo olemassa; se ei ylikirjoita vanhaa sisältöä.
-3. Muodostaa lähdepaketin ja SHA-256:n sekä tarkistaa julkaisun tiedostot. Paikallinen `.env`, välimuistit, mallipainot ja riippuvuuskansiot eivät kuulu pakettiin.
-4. Tekee `main`-haaran ensimmäisen commitin tilapäisessä Git-hakemistossa. Projektin nykyiseen `.git`:iin ei kirjoiteta.
-5. Luo julkisen repositorion ja vie lähdekoodin GitHubiin.
-6. Tekee alpha-esijulkaisun, johon liitetään `install.sh`, `gpu-starter.tar.gz` ja `gpu-starter.tar.gz.sha256`.
-
-`dist/install.sh` sisältää tämän version latausosoitteen ja lähdepaketin SHA-256:n. GitHub Actions käynnistyy lähdekoodin viennistä; tarkista `test`- ja `browser`-työt julkaisun jälkeen.
+Kirjautumiskomennon voi ohittaa, jos `gh` on jo kirjautunut oikeilla oikeuksilla. `scripts/publish.sh` ei sovellu tähän, koska se luo uuden repositorion ja keskeyttää olemassa olevan kohdalla.
 
 ## Jos haluat muodostaa vain tiedostot
 
