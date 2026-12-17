@@ -26,13 +26,14 @@ class Settings:
     omni_image: str = "vllm/vllm-omni:v0.30.0"
     comfy_image: str = "gpu-starter-comfyui:local"
     start_timeout: int = 1800
-    max_model_len: int = 8192
+    max_model_len: int | str = "auto"
     gpu_memory_utilization: float = 0.9
     session_secure: bool = False
     demo_mode: bool = False
 
     @classmethod
     def from_env(cls):
+        context = os.environ.get("MAX_MODEL_LEN", "auto").lower()
         settings = cls(
             password=os.environ.get("ADMIN_PASSWORD", ""),
             api_key=os.environ.get("API_KEY", ""),
@@ -44,7 +45,7 @@ class Settings:
             omni_image=os.environ.get("OMNI_IMAGE", cls.omni_image),
             comfy_image=os.environ.get("COMFY_IMAGE", cls.comfy_image),
             start_timeout=int(os.environ.get("START_TIMEOUT", "1800")),
-            max_model_len=int(os.environ.get("MAX_MODEL_LEN", "8192")),
+            max_model_len="auto" if context in ("auto", "-1") else int(context),
             gpu_memory_utilization=float(os.environ.get("GPU_MEMORY_UTILIZATION", ".9")),
             session_secure=os.environ.get("SESSION_SECURE", "false").lower() == "true",
             demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
@@ -53,8 +54,10 @@ class Settings:
             raise ValueError("ADMIN_PASSWORD, API_KEY ja SESSION_SECRET: vähintään 16 merkkiä.")
         if not 0.1 <= settings.gpu_memory_utilization <= 0.95:
             raise ValueError("GPU_MEMORY_UTILIZATION: sallittu väli 0.1–0.95.")
-        if settings.start_timeout < 30 or settings.max_model_len < 128:
-            raise ValueError("START_TIMEOUT tai MAX_MODEL_LEN on liian pieni.")
+        if settings.start_timeout < 30:
+            raise ValueError("START_TIMEOUT on liian pieni.")
+        if isinstance(settings.max_model_len, int) and settings.max_model_len < 128:
+            raise ValueError("MAX_MODEL_LEN: käytä arvoa auto tai vähintään 128 tokenia.")
         return settings
 
     def key_for(self, project):

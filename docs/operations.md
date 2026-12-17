@@ -7,9 +7,9 @@ Tämän sivun Docker-komennot koskevat NVIDIA-profiilia. GPU:ttoman testin komen
 Varmista palvelimella, että `nvidia-smi` toimii. Lataa julkaisuasennin ja käynnistä päivitys uudessa hakemistossa:
 
 ```bash
-mkdir -p ~/gpu-studio-alpha5
-cd ~/gpu-studio-alpha5
-curl -fsSLo install.sh https://github.com/zoukkinen/vLLM-projekti/releases/download/v0.1.0-alpha.5/install.sh
+mkdir -p ~/gpu-studio-alpha6
+cd ~/gpu-studio-alpha6
+curl -fsSLo install.sh https://github.com/zoukkinen/vLLM-projekti/releases/download/v0.1.0-alpha.6/install.sh
 sudo bash install.sh --from-cpu-test
 ```
 
@@ -67,6 +67,8 @@ ssh -L 8080:127.0.0.1:80 ubuntu@PALVELIMEN-IP
 Hallinta avautuu osoitteessa `http://localhost:8080`. Tunnelin pitää olla auki myös sovelluksen API-pyyntöjen aikana.
 
 ## Mallinvaihto ja virhetilanteet
+
+Uusissa asennuksissa `MAX_MODEL_LEN=auto` sovittaa kontekstin malliin ja GPU-muistiin. Jos aiemman asennuksen `.env` sisältää vanhan oletuksen `MAX_MODEL_LEN=8192`, vaihda arvoksi `auto` ja luo hallintakontti uudelleen. Käynnistä malli hallinnasta ja tarkista toteutunut kontekstiraja yhteystiedoista. Kiinteän arvon voi säilyttää, jos kontekstille on asetettu tarkoituksellinen raja.
 
 Ohjain ottaa yhden toiminnon kerrallaan vastaan. Samanaikainen toinen käynnistys palauttaa HTTP 409:n. Se pysäyttää kaikki kolme hallitsemaansa GPU-konttia ennen latausta tai käynnistystä. Pysäytyksen epäonnistuessa vaihto keskeytyy. Vain hallinnan omalla labelilla merkityt kontit kelpaavat hallittaviksi.
 

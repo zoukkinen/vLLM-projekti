@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**Lähdekoodin versio v0.1.0-alpha.5.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
+**Lähdekoodin versio v0.1.0-alpha.6.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -90,7 +90,7 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lataa esijulkaisun [v0.1.0-alpha.5](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.5) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
+Lataa esijulkaisun [v0.1.0-alpha.6](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.6) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
 Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 
@@ -100,7 +100,7 @@ Seuraavat vaiheet koskevat NVIDIA-profiilia. CPU-testissä voit kokeilla hallinn
 
 1. Avaa hallinta ja kirjaudu `.env`:n `ADMIN_PASSWORD`-arvolla.
 2. Valitse vLLM ja pieni **Qwen2.5 1.5B Instruct**. Käynnistä ja odota käyttövalmiutta.
-3. Avaa **Näytä yhteystiedot**. Kopioi API-osoite, API-avain ja käynnissä olevan mallin **Model ID** OpenAI-yhteensopivaan sovellukseen, kuten Clineen, tai kokeile esimerkkipyyntöä.
+3. Avaa **Näytä yhteystiedot**. Kopioi API-osoite, API-avain ja käynnissä olevan mallin **Model ID** OpenAI-yhteensopivaan sovellukseen, kuten Clineen tai Hermekseen. Jos sovellus pyytää kontekstirajaa, käytä yhteystiedoissa näkyvää arvoa.
 4. Valitse Omni ja FLUX.1 schnell tai ComfyUI ja sen FLUX.1 schnell FP8 -paketti. Edellinen GPU-ympäristö pysähtyy ennen latausta.
 5. ComfyUI:ssa avaa sopiva FLUX-työnkulku ja valitse ladattu checkpoint sen lataussolmussa. Hallinnan mallivalinta ei muokkaa avointa työnkulkua.
 
@@ -118,7 +118,7 @@ Yksi toiminto suoritetaan kerrallaan. Lataus voi kestää pitkään; uutta käyn
 | `SESSION_SECURE` | `true`, kun hallinta on HTTPS:n takana |
 | `VLLM_IMAGE`, `OMNI_IMAGE` | Vaihdettavat virallisten mallipalvelujen image-versiot |
 | `COMFY_REF`, `TORCH_*` | ComfyUI:n rakennuksessa käytettävät versiot |
-| `MAX_MODEL_LEN`, `GPU_MEMORY_UTILIZATION` | vLLM:n konteksti ja muistiosuus |
+| `MAX_MODEL_LEN`, `GPU_MEMORY_UTILIZATION` | Automaattinen konteksti `auto` ja GPU:n muistiosuus `0.90` oletuksena. Kokonaisluvulla voi lukita kontekstin. |
 | `START_TIMEOUT` | Mallipalvelun käynnistyksen aikaraja sekunteina |
 
 Mallivalinnat ja ComfyUI:n tiedostopaketit: [config/models.json](config/models.json). Lisäämisohje: [docs/models.md](docs/models.md).
@@ -155,7 +155,7 @@ Compose-määrityksen tarkistus: kopioi `.env.example` nimelle `.env` ja aja `do
 
 ## Varmennuksen tila
 
-62 Python-, HTTP-, asennus- ja julkaisutestiä sekä 11 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
+69 Python-, HTTP-, asennus- ja julkaisutestiä sekä 11 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
 
 Ensimmäisellä Ubuntu GPU -palvelimella testattiin vLLM:n Qwen2.5 1.5B Instruct -keskustelupyyntö, vLLM-Omnin FLUX.2 Klein 4B -kuvapyyntö sekä ComfyUI:n FLUX.1 Schnell FP8 -kuvatyönkulku ja WebSocket-välitys. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [GPU-testin tarkistukset](docs/validation.md).
 

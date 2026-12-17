@@ -51,6 +51,8 @@ function showLogin() {
   $("#model-id").value = "";
   $("#copy-model-id").disabled = true;
   $("#model-id-copy-status").textContent = "";
+  $("#model-context").hidden = true;
+  $("#model-context").textContent = "";
   $("#example").textContent = "";
   $("#log-output").textContent = "Valitse ympäristö ja päivitä loki.";
   $("#status-error").textContent = "";
@@ -329,6 +331,9 @@ function updateConnection() {
     $("#model-id-copy-status").textContent = "";
   }
   $("#copy-model-id").disabled = !modelId;
+  const context = modelId ? lastStatus?.context_length : null;
+  $("#model-context").hidden = !context;
+  $("#model-context").textContent = context ? `Kontekstiraja ${context.toLocaleString("fi-FI")} tokenia` : "";
   const repo = activeModel || catalog[project][0]?.repo;
   let endpoint, payload;
   if (project === "vllm") {

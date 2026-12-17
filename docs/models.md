@@ -8,7 +8,11 @@ Vapaa tunniste ei takaa yhteensopivuutta. Tässä aloituspaketissa ladataan safe
 
 Ensimmäinen malli on `Qwen/Qwen2.5-1.5B-Instruct`; toinen valinta on `Qwen/Qwen2.5-Coder-32B-Instruct`. Malli ladataan kiinteään Hugging Face -snapshotiin, jonka polku annetaan vLLM:lle. Asiakasohjelman `model`-kenttään tulee silti alkuperäinen repo-tunniste.
 
-Oletuskonteksti on `MAX_MODEL_LEN=8192` ja muistiosuus `GPU_MEMORY_UTILIZATION=0.90`. Muistiosuus ei varmista, että painot mahtuvat GPU:lle. Mallikohtainen kvantisointimuoto ja arkkitehtuuri on tarkistettava käytetyn vLLM-version [tuettujen mallien](https://docs.vllm.ai/en/stable/models/supported_models/) ja [kvantisointiohjeiden](https://docs.vllm.ai/en/stable/features/quantization/) avulla.
+Oletus `MAX_MODEL_LEN=auto` pyytää vLLM:ää valitsemaan pisimmän mallin tukeman kontekstin, joka mahtuu GPU-muistiin mallin lataamisen jälkeen. Oletusarvo `GPU_MEMORY_UTILIZATION=0.90` rajaa vLLM:n muistibudjetin. Kontekstiraja sisältää syötteen ja vastauksen tokenit. Hallinta näyttää toteutuneen arvon yhteystiedoissa, kun mallin `/v1/models` ilmoittaa sen. [vLLM:n kontekstiasetukset](https://docs.vllm.ai/en/v0.30.0/configuration/engine_args/)
+
+Qwen2.5 Coder 32B Instruct käyttää automaattisessa tilassa mallikortin YaRN-laajennusta, jonka enimmäispituus on 131 072 tokenia ennen GPU-muistin perusteella tehtävää sovitusta. Kiinteä `MAX_MODEL_LEN` käyttää mallin omaa kontekstikokoonpanoa. Muille malleille automatiikka käyttää ladattua mallikokoonpanoa. [Qwen Coderin mallikortti](https://huggingface.co/Qwen/Qwen2.5-Coder-32B-Instruct#processing-long-texts)
+
+Automaattiset työkalukutsut ovat oletuksena käytössä vLLM:n ja Omnin keskustelumalleilla. Hallinta valitsee jäsentimen malliperheen perusteella. Työkalukutsun tuottaminen edellyttää mallilta ja sen keskustelumallineelta tukea työkaluille. Kuvagenerointimallit käyttävät oman putkensa asetuksia. [vLLM:n työkalukutsuohje](https://docs.vllm.ai/en/v0.30.0/features/tool_calling/)
 
 Asiakkaan 72B- ja 70B-FP8-ehdotuksille ei ole vielä valittu tarkkaa painojulkaisua. Niitä ei esitetä luettelossa varmennettuina valintoina. Myöskään mallin painojen koko ei sisällä KV-välimuistia ja muita ajonaikaisia varauksia.
 

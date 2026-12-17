@@ -112,6 +112,57 @@ def test_omni_has_explicit_entrypoint(manager):
     _, config = manager.client.containers.created[-1]
     assert config["entrypoint"] == ["vllm", "serve"]
     assert "--omni" in config["command"]
+    assert "--max-model-len" not in config["command"]
+
+
+def test_vllm_uses_automatic_context_and_qwen_tools(manager, tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({
+        "model_type": "qwen2", "max_position_embeddings": 32768,
+    }))
+    model = manager.catalog["vllm"][1]
+    manager.create_container("vllm", model, str(tmp_path))
+    command = manager.client.containers.created[-1][1]["command"]
+    assert command[command.index("--max-model-len") + 1] == "auto"
+    assert "--enable-auto-tool-choice" in command
+    assert command[command.index("--tool-call-parser") + 1] == "hermes"
+    override = json.loads(command[command.index("--hf-overrides") + 1])
+    assert override["max_position_embeddings"] == 131072
+    assert override["rope_parameters"]["rope_type"] == "yarn"
+
+    manager.settings.max_model_len = 8192
+    manager.create_container("vllm", model, str(tmp_path))
+    command = manager.client.containers.created[-1][1]["command"]
+    assert command[command.index("--max-model-len") + 1] == "8192"
+    assert "--hf-overrides" not in command
+    assert "--enable-auto-tool-choice" in command
+
+
+def test_text_omni_uses_agent_defaults_and_diffusion_uses_its_own_options(manager, tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"model_type": "gpt_oss"}))
+    model = {"repo": "openai/gpt-oss-20b"}
+    manager.create_container("omni", model, str(tmp_path))
+    command = manager.client.containers.created[-1][1]["command"]
+    assert command[command.index("--max-model-len") + 1] == "auto"
+    assert command[command.index("--tool-call-parser") + 1] == "openai"
+    assert "--enable-auto-tool-choice" in command
+    (tmp_path / "model_index.json").write_text("{}")
+    manager.create_container("omni", model, str(tmp_path))
+    command = manager.client.containers.created[-1][1]["command"]
+    assert "--max-model-len" not in command
+    assert "--enable-auto-tool-choice" not in command
+
+
+def test_model_start_records_actual_context_length(manager, monkeypatch):
+    monkeypatch.setattr(manager, "download", lambda *args: ("/hf/model", {}))
+    monkeypatch.setattr(manager, "wait_ready", lambda *args: 81088)
+    manager.submit("vllm", "qwen-small")
+    wait_finished(manager)
+    assert manager.snapshot()["context_length"] == 81088
+    record = json.loads((manager.settings.data_dir / "last-run.json").read_text())
+    assert record["context_length"] == 81088
+    manager.submit()
+    wait_finished(manager)
+    assert manager.snapshot()["context_length"] is None
 
 
 @pytest.mark.parametrize("repo", ["--help", "../test", "a/b/../../etc", "http://localhost", "a/b;id", "a/.."])

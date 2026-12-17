@@ -179,19 +179,23 @@ test("custom model is required; busy transition blocks duplicate start and stop"
 
 test("API examples use the active model, distinct keys, and real line breaks", async (t) => {
   const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
-  h.state = { ...h.state, phase: "ready", project: "vllm", model: { name: "My model", repo: "my/model" }, containers: { vllm: "running" } };
+  h.state = { ...h.state, phase: "ready", project: "vllm", context_length: 81088,
+    model: { name: "My model", repo: "my/model" }, containers: { vllm: "running" } };
   await h.tick();
   h.$("#show-connections").click();
   await until(() => !h.$("#connections").hidden);
   assert.equal(h.$("#api-url").value, "http://localhost:8080/v1");
   assert.equal(h.$("#api-key").value, "test-key-vllm");
   assert.equal(h.$("#model-id").value, "my/model");
+  assert.equal(h.$("#model-context").hidden, false);
+  assert.match(h.$("#model-context").textContent, /81\s088/);
   assert.match(h.$("#example").textContent, /my\/model/);
   assert.ok(h.$("#example").textContent.includes("\\\n"));
   assert.ok(!h.$("#example").textContent.includes("\\n"));
   h.change("#connection-project", "omni");
   assert.equal(h.$("#api-key").value, "test-key-omni");
   assert.equal(h.$("#model-id").value, "");
+  assert.equal(h.$("#model-context").hidden, true);
   assert.equal(h.$("#copy-model-id").disabled, true);
   assert.match(h.$("#example").textContent, /images\/generations/);
   h.change("#connection-project", "comfyui");

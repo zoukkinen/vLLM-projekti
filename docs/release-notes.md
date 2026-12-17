@@ -1,12 +1,12 @@
-# GPU Studio v0.1.0-alpha.5
+# GPU Studio v0.1.0-alpha.6
 
 NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, vLLM-Omnin ja ComfyUI:n ja käynnistää salasanalla suojatun hallinnan. Mallipainot ladataan ensimmäisen mallivalinnan yhteydessä.
 
 ## Tässä versiossa
 
-- Mallien levytilanäkymä näyttää vapaan tilan, välimuistissa olevat mallit ja keskeneräiset lataukset.
-- Tilantarve tarkistetaan ennen aktiivisen ympäristön pysäyttämistä. Uuden mallin latauksen jälkeen levylle jätetään 10 GiB varatilaa.
-- Mallin voi poistaa käsin tai merkitä säilytettäväksi. Valinnainen automatiikka aloittaa pisimpään käyttämättä olleesta poistokelpoisesta mallista ja on oletuksena pois päältä.
+- vLLM sovittaa oletuksena kontekstin mallin tukemaan pituuteen ja käytettävissä olevaan GPU-muistiin. Qwen2.5 Coder 32B voi käyttää YaRN:n avulla mallikortissa kuvattua pitkää kontekstia.
+- vLLM:n ja Omnin keskustelumallien automaattiset työkalukutsut ovat käytössä ilman erillistä asetusta.
+- Toteutunut kontekstiraja näkyy Model ID:n yhteydessä, kun aktiivinen rajapinta ilmoittaa sen.
 
 ## Asennus
 
@@ -26,8 +26,8 @@ Päivitys säilyttää tunnukset ja porttiasetukset. CPU-esikatselu pysäytetä�
 
 `--cpu-test` on käytettävissä Ubuntu-koneilla ilman GPU:ta. Tilassa simuloidaan mallien käynnistys ja vaihdot.
 
-Päivitä olemassa oleva GPU-asennus [ylläpito-ohjeen](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#pysyvät-tiedot-ja-päivitys) mukaan. Tämän version muutoksiin riittää hallintaimagen uudelleenrakennus.
+Päivitä olemassa oleva GPU-asennus [ylläpito-ohjeen](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#pysyvät-tiedot-ja-päivitys) mukaan. Aseta vanhan oletuksen tilalle `MAX_MODEL_LEN=auto`. Rakenna hallintakontti uudelleen ja käynnistä malli hallinnasta.
 
 ## Varmennuksen tila
 
-Levytilatarkistus, poistosäännöt ja käyttöliittymä on testattu Pythonilla, DOM-testeillä ja Chromiumilla. Levytilatoimintojen varmennus GPU-palvelimella on vielä avoinna.
+Kontekstiasetuksen oletusarvo, työkalukutsujen käynnistysasetukset ja kontekstirajan näyttäminen on testattu paikallisesti.

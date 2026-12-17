@@ -15,6 +15,7 @@ from huggingface_hub import HfApi, get_hf_file_metadata, hf_hub_download, hf_hub
 
 from .config import LABEL, PROJECTS, load_catalog, validate_repo
 from .storage import BLOB_NAME, DownloadFile, ModelStorage, StorageError, device
+from .vllm_options import engine_options
 
 
 class BusyError(Exception):
@@ -29,7 +30,7 @@ class Manager:
         self.storage = ModelStorage(settings, self.catalog)
         self.operation = threading.Lock()
         self.state_lock = threading.Lock()
-        self.state = {"phase": "idle", "project": None, "model": None,
+        self.state = {"phase": "idle", "project": None, "model": None, "context_length": None,
                       "message": "Valitse ympäristö ja malli.", "error": None, "busy": False}
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         # Myös toisen ohjainprosessin käyttö estetään. Yksi ohjain, yksi työntekijä.
@@ -77,8 +78,9 @@ class Manager:
         if custom_repo:
             if project == "comfyui":
                 raise ValueError("ComfyUI käyttää mallipaketteja.")
-            return {"id": "custom", "name": custom_repo,
-                    "repo": validate_repo(custom_repo), "revision": "main"}
+            repo = validate_repo(custom_repo)
+            known = next((model for model in self.catalog[project] if model["repo"] == repo), {})
+            return {**known, "id": "custom", "name": repo, "repo": repo, "revision": "main"}
         for model in self.catalog[project]:
             if model["id"] == model_id:
                 return model
@@ -180,7 +182,7 @@ class Manager:
             switching = True
             self.update(phase="stopping", message="Pysäytetään edellinen ympäristö…")
             self.stop_all()
-            self.update(project=None, model=None)
+            self.update(project=None, model=None, context_length=None)
             if not project:
                 self.update(phase="idle", message="Kaikki ympäristöt pysäytetty.")
                 return
@@ -194,16 +196,19 @@ class Manager:
                 old.remove()
             container = self.create_container(project, model, model_path)
             container.start()
-            self.wait_ready(project, container)
+            context_length = self.wait_ready(project, container)
             record = {"project": project, "model": model, "revisions": revisions,
                       "image_id": container.image.id, "time": int(time.time())}
+            if context_length is not None:
+                record["context_length"] = context_length
             path = self.settings.data_dir / "last-run.json"
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2))
             os.replace(temporary, path)
             if plan:
                 self.storage.record_use(revisions)
-            self.update(phase="ready", message="Ympäristö on käyttövalmis.", error=None)
+            self.update(phase="ready", message="Ympäristö on käyttövalmis.", error=None,
+                        context_length=context_length)
         except Exception as exc:
             cleanup_error = ""
             if container:
@@ -339,9 +344,7 @@ class Manager:
                        "--served-model-name", model["repo"]]
             if project == "omni":
                 command += ["--omni"]
-            else:
-                command += ["--max-model-len", str(self.settings.max_model_len),
-                            "--gpu-memory-utilization", str(self.settings.gpu_memory_utilization)]
+            command += engine_options(project, model, model_path, self.settings)
         return self.client.containers.create(
             self.image_for(project), command=command, entrypoint=entrypoint,
             name=f"gpu-starter-{project}", labels={LABEL: project},
@@ -361,11 +364,26 @@ class Manager:
                     raise RuntimeError("Malliprosessi pysähtyi ennen käyttövalmiutta. Katso loki.")
                 try:
                     if client.get(url).status_code == 200:
-                        return
+                        return self.reported_context_length(client, project)
                 except httpx.HTTPError:
                     pass
                 time.sleep(3)
         raise TimeoutError("Käynnistyksen aikaraja ylittyi. Tarkista loki ja START_TIMEOUT.")
+
+    def reported_context_length(self, client, project):
+        if project == "comfyui":
+            return None
+        try:
+            response = client.get(self.upstream(project) + "/v1/models")
+            response.raise_for_status()
+            models = response.json().get("data", [])
+            for model in models:
+                length = model.get("max_model_len")
+                if type(length) is int and length > 0:
+                    return length
+        except (httpx.HTTPError, AttributeError, ValueError):
+            pass
+        return None
 
     @staticmethod
     def upstream(project):

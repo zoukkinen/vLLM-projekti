@@ -1,7 +1,10 @@
 {
   "vllm": [
     {"id": "qwen-small", "name": "Qwen2.5 1.5B Instruct · ensimmäinen testi", "repo": "Qwen/Qwen2.5-1.5B-Instruct", "revision": "main", "note": "Pieni malli API-yhteyden ja ympäristön vaihdon testaamiseen."},
-    {"id": "qwen-coder", "name": "Qwen2.5 Coder 32B Instruct", "repo": "Qwen/Qwen2.5-Coder-32B-Instruct", "revision": "main", "note": "Suuri koodimalli. Muistitarve mitataan kontekstiasetuksilla."}
+    {"id": "qwen-coder", "name": "Qwen2.5 Coder 32B Instruct", "repo": "Qwen/Qwen2.5-Coder-32B-Instruct", "revision": "main", "note": "Suuri koodimalli. vLLM sovittaa pitkän YaRN-kontekstin GPU-muistiin.",
+      "long_context": {"max_position_embeddings": 131072, "rope_parameters": {
+        "rope_type": "yarn", "factor": 4.0, "original_max_position_embeddings": 32768, "rope_theta": 1000000.0
+      }}}
   ],
   "omni": [
     {"id": "flux-schnell", "name": "FLUX.1 schnell", "repo": "black-forest-labs/FLUX.1-schnell", "revision": "main", "note": "Tekstistä kuva. Ensimmäinen Omni-kokeilu."},
