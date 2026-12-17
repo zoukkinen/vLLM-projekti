@@ -65,9 +65,10 @@ def settings(tmp_path):
 
 
 @pytest.fixture
-def manager(settings):
+def manager(settings, monkeypatch):
     containers = FakeContainers()
     client = SimpleNamespace(containers=containers, images=SimpleNamespace(get=lambda image: image))
     manager = Manager(settings, client)
+    monkeypatch.setattr(manager, "plan_download", lambda *args: ())
     yield manager
     manager.lock_file.close()

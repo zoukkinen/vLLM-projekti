@@ -60,7 +60,10 @@ class DemoManager(Manager):
         containers[f"gpu-starter-{project}"] = container
         return container
 
-    def download(self, project, model):
+    def plan_download(self, project, model):
+        return ()
+
+    def download(self, project, model, plan=None):
         self.update(message="Esikatselu: simuloidaan mallin latausta. Tiedostoja ei ladata.")
         time.sleep(self.delay)
         if model.get("repo") == "demo/fail":

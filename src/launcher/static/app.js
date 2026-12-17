@@ -8,6 +8,9 @@ let polling = false;
 let actionPending = false;
 let demoMode = false;
 let loginPending = false;
+let storageData = null;
+let storagePending = false;
+let storageRefreshed = 0;
 
 function feedback(message) {
   $("#feedback").textContent = message;
@@ -34,6 +37,14 @@ function showLogin() {
   csrf = "";
   connections = null;
   lastStatus = null;
+  storageData = null;
+  storageRefreshed = 0;
+  $("#storage-panel").hidden = true;
+  $("#storage-details").open = false;
+  $("#stored-models").replaceChildren();
+  $("#storage-summary").textContent = "";
+  $("#storage-notice").textContent = "";
+  document.querySelectorAll(".storage-estimate").forEach((item) => { item.hidden = true; });
   $("#connections").hidden = true;
   $("#api-key").value = "";
   $("#api-url").value = "";
@@ -55,6 +66,8 @@ async function showStudio() {
   const data = await api("/api/catalog");
   catalog = data.models;
   demoMode = data.demo === true;
+  document.querySelectorAll(".estimate-button").forEach((button) => { button.hidden = demoMode; });
+  $("#storage-panel").hidden = demoMode;
   $("#demo-notice").hidden = !demoMode;
   $("#hf-warning").hidden = demoMode || data.hf_token_set;
   document.querySelectorAll(".card").forEach((card) => {
@@ -85,7 +98,7 @@ function updateNote(card) {
     : catalog[project].find((model) => model.id === id)?.note || "";
 }
 
-const phaseNames = { idle: "Valmiina kokeiluun", stopping: "Pysäytetään", downloading: "Ladataan", starting: "Käynnistetään", ready: "Käyttövalmis", error: "Tarkista tilanne" };
+const phaseNames = { idle: "Valmiina kokeiluun", checking: "Tarkistetaan levytilaa", stopping: "Pysäytetään", downloading: "Ladataan", starting: "Käynnistetään", ready: "Käyttövalmis", error: "Tarkista tilanne" };
 const names = { vllm: "vLLM", omni: "vLLM-Omni", comfyui: "ComfyUI" };
 const containerNames = { running: "Käynnissä", exited: "Pysäytetty", created: "Valmis käynnistettäväksi", missing: "Luodaan käynnistettäessä", paused: "Tauolla", restarting: "Käynnistyy uudelleen" };
 
@@ -93,6 +106,8 @@ function renderControls() {
   const busy = actionPending || lastStatus?.busy === true;
   document.querySelectorAll(".start").forEach((button) => { button.disabled = busy; });
   $("#stop").disabled = busy || lastStatus?.phase === "idle";
+  $("#storage-controls").disabled = busy || storagePending || !storageData;
+  $("#refresh-storage").disabled = storagePending;
 }
 
 async function refreshStatus() {
@@ -101,6 +116,7 @@ async function refreshStatus() {
   try {
     const status = await api("/api/status");
     if (!csrf) return;
+    const finished = lastStatus?.busy && !status.busy;
     lastStatus = status;
     $("#phase").textContent = phaseNames[status.phase] || status.phase;
     $("#status-title").textContent = status.project
@@ -117,6 +133,7 @@ async function refreshStatus() {
     });
     renderControls();
     if (connections) updateConnection();
+    if (!demoMode && (finished || Date.now() - storageRefreshed >= 30000)) refreshStorage();
   } catch (error) { feedback(error.message); }
   finally { polling = false; }
 }
@@ -141,19 +158,57 @@ $("#logout").addEventListener("click", async () => {
   catch (error) { feedback(error.message); }
 });
 
+function selectedModel(card) {
+  const body = { project: card.dataset.project, model_id: card.querySelector("select").value };
+  if (body.model_id === "custom") {
+    const input = card.querySelector(".custom-model");
+    input.value = input.value.trim();
+    if (!input.reportValidity()) return null;
+    body.custom_repo = input.value;
+  }
+  return body;
+}
+
 document.querySelectorAll(".card").forEach((card) => {
-  card.querySelector("select").addEventListener("change", () => updateNote(card));
+  const estimate = document.createElement("p");
+  estimate.className = "muted storage-estimate";
+  estimate.hidden = true;
+  estimate.setAttribute("role", "status");
+  const estimateButton = document.createElement("button");
+  estimateButton.type = "button";
+  estimateButton.className = "quiet estimate-button";
+  estimateButton.textContent = "Arvioi lataustila";
+  card.querySelector(".model-note").after(estimateButton, estimate);
+  let generation = 0;
+  function clearEstimate() {
+    generation++;
+    estimate.hidden = true;
+    estimate.textContent = "";
+  }
+  card.querySelector("select").addEventListener("change", () => { updateNote(card); clearEstimate(); });
+  card.querySelector(".custom-model")?.addEventListener("input", clearEstimate);
+  estimateButton.addEventListener("click", async () => {
+    const body = selectedModel(card);
+    if (!body) return;
+    const session = csrf;
+    const request = ++generation;
+    estimate.hidden = false;
+    estimate.textContent = "Tarkistetaan tiedostokokoja…";
+    try {
+      const result = await api("/api/storage/estimate", { method: "POST", body: JSON.stringify(body) });
+      if (session !== csrf || request !== generation) return;
+      const copy = result.copy_bytes ? ` · ComfyUI-kopio ${formatSize(result.copy_bytes)}` : "";
+      const space = result.shortage_bytes ? ` Tilaa puuttuu ${formatSize(result.shortage_bytes)}.` : " Levytila riittää.";
+      const candidates = result.candidates.length ? ` Tilan voisi vapauttaa poistamalla ${result.candidates.join(", ")}.` : "";
+      estimate.textContent = `Ladattavaa ${formatSize(result.download_bytes)}${copy}.${space}${candidates}`;
+    } catch (error) {
+      if (session === csrf && request === generation) estimate.textContent = error.message;
+    }
+  });
   card.querySelector(".start").addEventListener("click", async () => {
     if (actionPending || lastStatus?.busy) return;
-    const project = card.dataset.project;
-    const id = card.querySelector("select").value;
-    const body = { project, model_id: id };
-    if (id === "custom") {
-      const input = card.querySelector(".custom-model");
-      input.value = input.value.trim();
-      if (!input.reportValidity()) return;
-      body.custom_repo = input.value;
-    }
+    const body = selectedModel(card);
+    if (!body) return;
     actionPending = true;
     renderControls();
     try {
@@ -163,6 +218,92 @@ document.querySelectorAll(".card").forEach((card) => {
     catch (error) { feedback(error.message); }
     finally { actionPending = false; renderControls(); }
   });
+});
+
+function formatSize(bytes) {
+  const gib = bytes >= 1024 ** 3;
+  const value = bytes / (gib ? 1024 ** 3 : 1024 ** 2);
+  return `${value.toLocaleString("fi-FI", { maximumFractionDigits: 1 })} ${gib ? "GiB" : "MiB"}`;
+}
+
+function renderStorage(data) {
+  if (!data.available) {
+    $("#storage-panel").hidden = true;
+    return;
+  }
+  storageData = data;
+  $("#storage-summary").textContent = data.volumes.map((disk) =>
+    `${disk.labels.join(" ja ")}: ${formatSize(disk.free)} vapaana / ${formatSize(disk.total)} · mallit ${formatSize(disk.models)}`
+  ).join(" | ");
+  $("#automatic-eviction").checked = data.automatic;
+  const statusNames = { active: "Käytössä", ready: "Valmis", partial: "Keskeneräinen", unknown: "Tila tarkistamatta" };
+  const rows = data.models.map((model) => {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = model.repo;
+    const info = document.createElement("p");
+    const lastUsed = model.last_used ? ` · Käytetty ${new Date(model.last_used * 1000).toLocaleString("fi-FI")}` : "";
+    const comfy = model.comfy_bytes ? ` · ComfyUI ${formatSize(model.comfy_bytes)}` : "";
+    const protectedLabel = model.protected && model.status !== "active" ? " · Suojattu" : "";
+    info.textContent = `${statusNames[model.status]}${protectedLabel} · Välimuisti ${formatSize(model.hf_bytes)}${comfy}${lastUsed}`;
+    info.className = "muted";
+    const actions = document.createElement("div");
+    actions.className = "storage-actions";
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "quiet";
+    pin.textContent = model.pinned ? "Poista säilytysmerkintä" : "Säilytä aina";
+    pin.addEventListener("click", () => changeStorage("pin", { repo: model.repo, pinned: !model.pinned }));
+    actions.append(pin);
+    if (model.deletable) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "quiet";
+      remove.textContent = "Poista mallipainot";
+      remove.addEventListener("click", () => {
+        if (window.confirm(`Poistetaanko mallin ${model.repo} ladatut revisiot ja hallinnan mallikopiot? Tilaa vapautuu arviolta ${formatSize(model.reclaimable)}.`)) {
+          changeStorage("delete", { repo: model.repo });
+        }
+      });
+      actions.append(remove);
+    }
+    row.append(name, info, actions);
+    return row;
+  });
+  $("#stored-models").replaceChildren(...rows);
+  const removed = data.removed[0];
+  $("#storage-notice").textContent = [
+    !rows.length && "Välimuistissa ei ole malleja.",
+    data.unknown_comfy_bytes > 0 && `Muut ComfyUI-mallit vievät ${formatSize(data.unknown_comfy_bytes)}.`,
+    removed && `Viimeksi poistettu ${removed.automatic ? "automaattisesti " : ""}${removed.repo}.`,
+  ].filter(Boolean).join(" ");
+  renderControls();
+}
+
+async function loadStorage(action, body) {
+  if (!csrf || demoMode || storagePending) return;
+  const session = csrf;
+  storagePending = true;
+  storageRefreshed = Date.now();
+  renderControls();
+  try {
+    const data = body
+      ? await api("/api/storage/" + action, { method: "POST", body: JSON.stringify(body) })
+      : await api("/api/storage");
+    if (session === csrf) renderStorage(data);
+  } catch (error) {
+    if (session === csrf) {
+      if (storageData) $("#automatic-eviction").checked = storageData.automatic;
+      $("#storage-summary").textContent = error.message;
+    }
+  } finally { storagePending = false; renderControls(); }
+}
+
+function refreshStorage() { return loadStorage(); }
+function changeStorage(action, body) { return loadStorage(action, body); }
+$("#refresh-storage").addEventListener("click", refreshStorage);
+$("#automatic-eviction").addEventListener("change", (event) => {
+  changeStorage("policy", { enabled: event.currentTarget.checked });
 });
 
 $("#stop").addEventListener("click", async () => {

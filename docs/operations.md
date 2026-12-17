@@ -100,7 +100,11 @@ exit
 
 ## Pysyvät tiedot ja päivitys
 
-Docker-volumet ovat `gpu-starter-state`, `gpu-starter-hf`, `gpu-starter-comfy-models`, `gpu-starter-comfy-input`, `gpu-starter-comfy-output` ja `gpu-starter-comfy-user`. Mallivälimuisti ja ComfyUI-mallit voivat sisältää saman painotiedoston erillisinä kopioina; varaa levytila molemmille. Valittu malli ei poista aiempia malleja levyltä.
+Docker-volumet ovat `gpu-starter-state`, `gpu-starter-hf`, `gpu-starter-comfy-models`, `gpu-starter-comfy-input`, `gpu-starter-comfy-output` ja `gpu-starter-comfy-user`. Mallivälimuisti ja ComfyUI-mallit voivat sisältää saman painotiedoston erillisinä kopioina. Hallinnan **Levytila ja mallit** -osio näyttää kummankin tilankäytön ja yhdistää vapaan tilan, kun volumet ovat samalla levyllä.
+
+Arvioi uuden mallin tilantarve valitsemalla mallikortista **Arvioi lataustila**. Hallinta varaa uudelle lataukselle ja mahdolliselle ComfyUI-kopiolle tilan ennen ympäristön vaihtoa. Latauksen jälkeen levyä kohti jätetään 10 GiB vapaata. Arviossa lasketaan mukaan vain vielä puuttuvat tiedostot sekä tarvittava kopiointitila.
+
+Poista tunnistetun Hugging Face -välimuistin tallennetut revisiot ja hallitut mallikopiot mallilistasta. Myös aiemman keskeytyneen latauksen tiedostot voi poistaa, kun lataus on pysähtynyt. Valinta **Säilytä aina** suojaa mallin. Valinnainen automaattinen poisto alkaa pisimpään käyttämättä olleesta varmennetusta mallista ja toimii vain uuden latauksen tilatarkistuksessa. Toiminto on oletuksena pois päältä. Käynnissä olevat, kesken jääneet ja tunnistamattomat mallit on suojattu automatiikalta. ComfyUI:n työnkulut ja tuotokset säilyvät. Aiemmin ladatut mallit näkyvät luettelossa, ja käyttöhistoria kertyy onnistuneista käynnistyksistä.
 
 Varmuuskopioi `.env`, `config/models.json`, state ja ComfyUI:n input/output/user-volumet ennen päivitystä. Pysäytä ympäristöt, päivitä lähdetiedostot hallitusti ja säilytä paikallinen `.env`. Rakenna uudelleen:
 

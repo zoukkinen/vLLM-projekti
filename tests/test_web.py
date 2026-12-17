@@ -20,7 +20,7 @@ def login(client, settings):
 
 
 def test_credentials_status_logs_and_commands_require_login(client):
-    for path in ("/api/connections", "/api/status", "/api/catalog", "/api/logs/vllm"):
+    for path in ("/api/connections", "/api/status", "/api/catalog", "/api/logs/vllm", "/api/storage"):
         assert client.get(path).status_code == 401
     assert client.post("/api/stop").status_code == 401
     assert client.get("/comfy/").status_code == 401
@@ -33,6 +33,20 @@ def test_csrf_required_for_start_and_stop(client, settings):
     assert client.post("/api/start", json={"project": "omni", "model_id": "flux-dev"}).status_code == 403
     assert client.post("/api/logout", headers=headers).status_code == 200
     assert client.get("/api/connections").status_code == 401
+
+
+def test_storage_policy_and_mutations_require_csrf(client, settings):
+    headers = login(client, settings)
+    data = client.get("/api/storage").json()
+    assert data["automatic"] is False
+    assert data["volumes"][0]["reserve"] == 10 * 1024**3
+    assert client.post("/api/storage/policy", json={"enabled": True}).status_code == 403
+    assert client.post("/api/storage/delete", json={"repo": "Qwen/model"}).status_code == 403
+    response = client.post("/api/storage/policy", json={"enabled": True}, headers=headers)
+    assert response.status_code == 200 and response.json()["automatic"] is True
+    assert client.get("/api/storage").json()["automatic"] is True
+    response = client.post("/api/storage/delete", json={"repo": "../../tmp"}, headers=headers)
+    assert response.status_code == 400
 
 
 def test_login_throttling(client):

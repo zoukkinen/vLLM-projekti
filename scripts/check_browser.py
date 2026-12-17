@@ -114,6 +114,51 @@ def check_flow(browser, base, password):
         context.close()
 
 
+def check_storage_view(browser, base, password):
+    """Use a simulated inventory while keeping the real login and frontend."""
+    context = browser.new_context(viewport={"width": 375, "height": 844})
+    page = context.new_page()
+    gib = 1024**3
+    storage = {
+        "available": True, "automatic": False, "removed": [], "unknown_comfy_bytes": 0,
+        "volumes": [{"labels": ["Hugging Face", "ComfyUI"], "total": 200 * gib, "free": 6 * gib,
+                     "models": 42 * gib, "reserve": 10 * gib}],
+        "models": [{"repo": "Qwen/Qwen2.5-Coder-32B-Instruct", "status": "partial", "last_used": None,
+                    "hf_bytes": 42 * gib, "comfy_bytes": 0, "reclaimable": 42 * gib,
+                    "pinned": False, "deletable": True}],
+    }
+
+    def show_catalog(route):
+        response = route.fetch()
+        data = response.json()
+        data["demo"] = False
+        route.fulfill(response=response, json=data)
+
+    def change_policy(route):
+        assert route.request.headers.get("x-csrf-token")
+        storage["automatic"] = route.request.post_data_json["enabled"]
+        route.fulfill(json=storage)
+
+    try:
+        page.route("**/api/catalog", show_catalog)
+        page.route("**/api/storage", lambda route: route.fulfill(json=storage))
+        page.route("**/api/storage/policy", change_policy)
+        page.goto(base)
+        page.locator("#password").fill(password)
+        page.locator("#login-form button").click()
+        expect(page.locator("#storage-summary")).to_contain_text("6 GiB vapaana")
+        page.locator("#storage-details summary").click()
+        expect(page.locator("#stored-models")).to_contain_text("Keskeneräinen")
+        expect(page.locator("#automatic-eviction")).not_to_be_checked()
+        page.locator("#automatic-eviction").check()
+        expect(page.locator("#automatic-eviction")).to_be_enabled()
+        expect(page.locator("#automatic-eviction")).to_be_checked()
+        assert storage["automatic"] is True
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
 def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
     with socket.socket() as listener:
@@ -143,9 +188,10 @@ def main():
                 browser = playwright.chromium.launch(headless=True)
                 try:
                     check_flow(browser, base, password)
+                    check_storage_view(browser, base, password)
                 finally:
                     browser.close()
-            print("Selaintesti läpäisty: kirjautuminen, valinnat, vaihto, virhe, API-ohjeet, loki ja mobiilileveydet.")
+            print("Selaintesti läpäisty: kirjautuminen, valinnat, vaihto, virhe, API-ohjeet, loki, levytilanäkymä ja mobiilileveydet.")
             print(f"Kuvakaappaukset: {RESULTS}")
         finally:
             server.terminate()
