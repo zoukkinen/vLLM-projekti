@@ -2,19 +2,40 @@
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 mkdir -p dist
-rm -f dist/install.sh
+rm -f dist/install.sh dist/gpu-starter-release.json
+metadata=()
+if (($#)); then
+    [[ $# -eq 2 && $1 =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ && $2 =~ ^[a-zA-Z0-9_.-]+$ ]] || {
+        echo "Usage: bash scripts/package.sh [OWNER/REPO v0.1.0]" >&2; exit 1;
+    }
+    work_dir=$(mktemp -d)
+    trap 'rm -rf "$work_dir"' EXIT
+    python3 - "$2" "$(git rev-parse --verify HEAD)" "$work_dir/release.json" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+version, commit, target = sys.argv[1:]
+catalog_sha256 = hashlib.sha256(Path("config/models.json").read_bytes()).hexdigest()
+compose_sha256 = {name: hashlib.sha256(Path(name).read_bytes()).hexdigest()
+                  for name in ("compose.yaml", "compose.cpu.yaml")}
+manifest = dict(version=version, commit=commit, protocol=1, schema=1,
+                catalog_sha256=catalog_sha256, compose_sha256=compose_sha256)
+Path(target).write_text(json.dumps(manifest, indent=2) + "\n")
+PY
+    metadata=(-C "$work_dir" release.json)
+fi
 tar --exclude=__pycache__ --exclude='*.pyc' -czf dist/gpu-starter.tar.gz \
     install.sh compose.yaml compose.cpu.yaml .env.example .dockerignore .gitignore AGENTS.md README.md \
     requirements.txt requirements-dev.txt requirements-browser.txt package.json package-lock.json \
-    pytest.ini containers config src scripts docs tests .github
+    pytest.ini containers config src scripts docs tests .github "${metadata[@]}"
 (
     cd dist
     sha256sum gpu-starter.tar.gz > gpu-starter.tar.gz.sha256
 )
 if (($#)); then
-    [[ $# -eq 2 && $1 =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ && $2 =~ ^[a-zA-Z0-9_.-]+$ ]] || {
-        echo "Usage: bash scripts/package.sh [OWNER/REPO v0.1.0]" >&2; exit 1;
-    }
+    cp "$work_dir/release.json" dist/gpu-starter-release.json
     python3 - "$1" "$2" <<'PY'
 from pathlib import Path
 import hashlib, sys

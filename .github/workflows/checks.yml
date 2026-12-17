@@ -20,7 +20,10 @@ jobs:
       - run: node --check src/launcher/static/app.js
       - run: cp .env.example .env && docker compose --profile build config --quiet
       - run: docker compose -f compose.cpu.yaml config --quiet
-      - run: bash scripts/package.sh
+      - run: |
+          bash scripts/package.sh "${{ github.repository }}" v0.0.0-alpha.1
+          (cd dist && sha256sum --check gpu-starter.tar.gz.sha256)
+          tar -xOzf dist/gpu-starter.tar.gz release.json | cmp - dist/gpu-starter-release.json
   browser:
     runs-on: ubuntu-latest
     steps:
