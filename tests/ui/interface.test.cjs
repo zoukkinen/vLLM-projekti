@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 const html = fs.readFileSync("src/launcher/static/index.html", "utf8");
+const translations = fs.readFileSync("src/launcher/static/i18n.js", "utf8");
 const script = fs.readFileSync("src/launcher/static/app.js", "utf8");
 const catalog = JSON.parse(fs.readFileSync("config/models.json", "utf8"));
 
@@ -15,7 +16,7 @@ async function until(condition) {
   assert.ok(condition(), "UI did not reach the expected state");
 }
 
-async function harness({ demo = false } = {}) {
+async function harness({ demo = false, savedLanguage } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => errors.push(error));
@@ -36,7 +37,7 @@ async function harness({ demo = false } = {}) {
       comfy_bytes: 0, reclaimable: 4 * 1024 ** 3, pinned: false, deletable: true }],
   };
   let state = {
-    phase: "idle", project: null, model: null, message: "Valitse ympäristö.",
+    phase: "idle", project: null, model: null, message: "Choose an environment.",
     error: null, busy: false, containers: { vllm: "created", omni: "created", comfyui: "created" },
   };
   window.setInterval = (callback) => { poll = callback; return 1; };
@@ -45,11 +46,13 @@ async function harness({ demo = false } = {}) {
     const result = (data, status = 200) => ({ ok: status < 400, status, json: async () => structuredClone(data) });
     if (path === "/api/login") {
       if (holdLogin) await holdLogin;
-      if (JSON.parse(options.body).password !== "local-test-password") return result({ detail: "Virheellinen salasana." }, 401);
+      if (JSON.parse(options.body).password !== "local-test-password") {
+        return result({ detail: "Incorrect password.", error_key: "invalid_password", error_params: {} }, 401);
+      }
       authenticated = true;
       return result({ csrf: "test-csrf" });
     }
-    if (!authenticated) return result({ detail: "Kirjaudu sisään." }, 401);
+    if (!authenticated) return result({ detail: "Sign in." }, 401);
     if (path === "/api/session") return result({ csrf: "test-csrf" });
     if (path === "/api/catalog") return result({ models: catalog, hf_token_set: false, demo });
     if (path === "/api/status") return result(state);
@@ -67,12 +70,12 @@ async function harness({ demo = false } = {}) {
     }
     if (path === "/api/start") {
       if (holdStart) await holdStart;
-      if (failStart) throw new Error("Testin verkkovirhe");
+      if (failStart) throw new Error("Test network error");
       const body = JSON.parse(options.body);
       const model = body.custom_repo
         ? { name: body.custom_repo, repo: body.custom_repo }
         : catalog[body.project].find((model) => model.id === body.model_id);
-      state = { ...state, phase: "downloading", project: body.project, model, busy: true, message: "Ladataan…" };
+      state = { ...state, phase: "downloading", project: body.project, model, busy: true, message: "Downloading…" };
       return result({ accepted: true }, 202);
     }
     if (path === "/api/stop") {
@@ -89,7 +92,8 @@ async function harness({ demo = false } = {}) {
     if (path === "/api/logout") { authenticated = false; return result({ ok: true }); }
     throw new Error(`Unexpected request: ${path}`);
   };
-  window.eval(script);
+  if (savedLanguage !== undefined) window.localStorage.setItem("gpu-studio-language", savedLanguage);
+  window.eval(translations + "\n" + script);
   await until(() => calls.some((call) => call.path === "/api/session"));
   await new Promise((resolve) => setTimeout(resolve, 10));
   return {
@@ -108,17 +112,39 @@ async function harness({ demo = false } = {}) {
     async login() {
       $("#password").value = "local-test-password";
       $("#login-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-      await until(() => !$("#studio").hidden && $("#phase").textContent === "Valmiina kokeiluun");
+      await until(() => !$("#studio").hidden && $("#phase").textContent === "Idle");
     },
   };
 }
+
+test("the three translations use the same placeholders and cover the page", () => {
+  const dom = new JSDOM(html, { runScripts: "outside-only" });
+  try {
+    const messages = dom.window.eval(translations + "\nmessages;");
+    const placeholders = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+    for (const [key, values] of Object.entries(messages)) {
+      assert.equal(values.length, 3, key);
+      assert.ok(values.every((value) => typeof value === "string" && value.trim()), key);
+      assert.deepEqual(placeholders(values[0]), placeholders(values[1]), key);
+      assert.deepEqual(placeholders(values[0]), placeholders(values[2]), key);
+    }
+    for (const attribute of ["data-i18n", "data-i18n-aria-label", "data-i18n-placeholder"]) {
+      for (const element of dom.window.document.querySelectorAll(`[${attribute}]`)) {
+        const key = element.getAttribute(attribute);
+        assert.ok(Object.hasOwn(messages, key), key);
+      }
+    }
+  } finally {
+    dom.window.close();
+  }
+});
 
 test("wrong password stays on login; successful login shows three environments", async (t) => {
   const h = await harness(); t.after(() => h.dom.window.close());
   h.$("#password").value = "wrong";
   h.$("#login-form").dispatchEvent(new h.window.Event("submit", { cancelable: true }));
   await until(() => !h.$("#feedback").hidden);
-  assert.match(h.$("#feedback").textContent, /Virheellinen salasana/);
+  assert.match(h.$("#feedback").textContent, /Incorrect password/);
   assert.equal(h.$("#studio").hidden, true);
   await h.login();
   assert.equal(h.window.document.querySelectorAll(".card").length, 3);
@@ -128,10 +154,35 @@ test("wrong password stays on login; successful login shows three environments",
   assert.equal(h.errors.length, 0);
 });
 
+test("language changes immediately and survives a new page", async (t) => {
+  const h = await harness({ savedLanguage: "unsupported" });
+  t.after(() => h.dom.window.close());
+  assert.equal(h.window.document.documentElement.lang, "en");
+  assert.deepEqual([...h.$("#language").options].map(({ value }) => value), ["en", "sv", "de"]);
+  const english = h.$("#login-form label").textContent;
+  h.change("#language", "sv");
+  const swedish = h.$("#login-form label").textContent;
+  assert.equal(h.window.document.documentElement.lang, "sv");
+  assert.notEqual(swedish, english);
+  h.change("#language", "de");
+  const german = h.$("#login-form label").textContent;
+  assert.equal(h.window.document.documentElement.lang, "de");
+  assert.notEqual(german, swedish);
+  assert.notEqual(german, english);
+  const savedLanguage = h.window.localStorage.getItem("gpu-studio-language");
+  assert.equal(savedLanguage, "de");
+
+  const reopened = await harness({ savedLanguage });
+  t.after(() => reopened.dom.window.close());
+  assert.equal(reopened.$("#language").value, "de");
+  assert.equal(reopened.window.document.documentElement.lang, "de");
+  assert.equal(reopened.$("#login-form label").textContent, german);
+});
+
 test("disk panel shows partial models, estimates space, and confirms deletion", async (t) => {
   const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
-  await until(() => h.$("#storage-summary").textContent.includes("8 GiB vapaana"));
-  assert.match(h.$("#stored-models").textContent, /Qwen\/old-model.*Keskeneräinen/s);
+  await until(() => h.$("#storage-summary").textContent.includes("8 GiB free"));
+  assert.match(h.$("#stored-models").textContent, /Qwen\/old-model.*Partial/s);
   assert.equal(h.$("#automatic-eviction").checked, false);
   h.$("#automatic-eviction").click();
   await until(() => h.calls.some((call) => call.path === "/api/storage/policy"));
@@ -166,7 +217,7 @@ test("custom model is required; busy transition blocks duplicate start and stop"
   assert.equal(h.calls.filter((call) => call.path === "/api/start").length, 1);
   assert.equal(h.$("#stop").disabled, true);
   release();
-  await until(() => h.$("#phase").textContent === "Ladataan");
+  await until(() => h.$("#phase").textContent === "Downloading");
   assert.ok([...h.window.document.querySelectorAll(".start")].every((button) => button.disabled));
   const request = h.calls.find((call) => call.path === "/api/start");
   assert.equal(JSON.parse(request.options.body).custom_repo, "Qwen/custom-model");
@@ -188,7 +239,7 @@ test("API examples use the active model, distinct keys, and real line breaks", a
   assert.equal(h.$("#api-key").value, "test-key-vllm");
   assert.equal(h.$("#model-id").value, "my/model");
   assert.equal(h.$("#model-context").hidden, false);
-  assert.match(h.$("#model-context").textContent, /81\s088/);
+  assert.match(h.$("#model-context").textContent, /81,088/);
   assert.match(h.$("#example").textContent, /my\/model/);
   assert.ok(h.$("#example").textContent.includes("\\\n"));
   assert.ok(!h.$("#example").textContent.includes("\\n"));
@@ -218,7 +269,7 @@ test("Model ID follows the ready model and can be copied or selected", async (t)
   h.state = { ...h.state, phase: "ready", project: "vllm", model: catalog.vllm[0], containers: { vllm: "running" } };
   await h.tick();
   button.click();
-  await until(() => status.textContent === "Model ID kopioitu.");
+  await until(() => status.textContent === "Model ID copied.");
   assert.deepEqual(values, [catalog.vllm[0].repo]);
 
   h.state = { ...h.state, phase: "downloading", busy: true, model: { repo: "custom/model" } };
@@ -236,7 +287,7 @@ test("Model ID follows the ready model and can be copied or selected", async (t)
   assert.equal(field.selectionStart, 0);
   assert.equal(field.selectionEnd, "custom/model".length);
   await h.tick();
-  assert.match(status.textContent, /Model ID valittu/);
+  assert.match(status.textContent, /Model ID selected/);
   assert.equal(field.selectionEnd, "custom/model".length);
 
   h.$("#logout").click();
@@ -272,7 +323,7 @@ test("failed start restores controls for retry", async (t) => {
   assert.equal(h.$("[data-project=vllm] .start").disabled, false);
   h.failStart = false;
   h.$("[data-project=vllm] .start").click();
-  await until(() => h.$("#phase").textContent === "Ladataan");
+  await until(() => h.$("#phase").textContent === "Downloading");
 });
 
 test("demo is clearly marked and never advertises a working ComfyUI editor", async (t) => {
@@ -293,7 +344,7 @@ test("real ComfyUI ready state exposes editor link and stop returns to idle", as
   assert.equal(h.$("#open-comfy").getAttribute("href"), "/comfy/");
   assert.equal(h.$("#demo-notice").hidden, true);
   h.$("#stop").click();
-  await until(() => h.$("#phase").textContent === "Valmiina kokeiluun");
+  await until(() => h.$("#phase").textContent === "Idle");
   assert.equal(h.$("#open-comfy").hidden, true);
 });
 

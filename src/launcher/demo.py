@@ -1,10 +1,11 @@
-"""Paikallinen käyttöliittymäesikatselu. Ei Docker-yhteyttä tai mallilatauksia."""
+"""Local UI preview without Docker or model downloads."""
 
 import time
 from types import SimpleNamespace
 
 from docker.errors import NotFound
 
+from .messages import Message
 from .config import LABEL, PROJECTS
 from .manager import Manager
 
@@ -38,7 +39,7 @@ class DemoContainers:
         try:
             return self.items[name]
         except KeyError as exc:
-            raise NotFound("Esikatselukonttia ei ole.") from exc
+            raise NotFound("The preview container does not exist.") from exc
 
 
 class DemoManager(Manager):
@@ -64,10 +65,10 @@ class DemoManager(Manager):
         return ()
 
     def download(self, project, model, plan=None):
-        self.update(message="Esikatselu: simuloidaan mallin latausta. Tiedostoja ei ladata.")
+        self.update(message=Message("demo_download", "Preview: simulating a model download. No files are downloaded."))
         time.sleep(self.delay)
         if model.get("repo") == "demo/fail":
-            raise RuntimeError("Esikatselun testivirhe: mallin lataus epäonnistui.")
+            raise RuntimeError(Message("demo_download_failed", "Preview test error: the model download failed."))
         return "/demo/model", {"demo": "no-download"}
 
     def wait_ready(self, project, container):
@@ -75,10 +76,10 @@ class DemoManager(Manager):
 
     def logs(self, project):
         if project not in PROJECTS:
-            raise ValueError("Tuntematon ympäristö.")
+            raise ValueError(Message("unknown_environment", "Unknown environment."))
         container = self.get_container(project)
-        return (f"[ESIKATSELU] {project}: {container.status}\n"
-                "Tilat ja käynnistykset ovat simuloituja. GPU-kontteja tai GPU:ta ei käytetä.")
+        return (f"[PREVIEW] {project}: {container.status}\n"
+                "Status and startup are simulated without GPU containers or hardware.")
 
     def close(self):
         with self.operation:

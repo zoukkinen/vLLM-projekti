@@ -51,10 +51,15 @@ def test_storage_policy_and_mutations_require_csrf(client, settings):
 
 def test_login_throttling(client):
     for _ in range(8):
-        assert client.post("/api/login", json={"password": "wrong"}).status_code == 401
+        response = client.post("/api/login", json={"password": "wrong"})
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Incorrect password.", "error_key": "invalid_password", "error_params": {}}
     response = client.post("/api/login", json={"password": "wrong"})
     assert response.status_code == 429
-    assert 1 <= int(response.headers["Retry-After"]) <= 60
+    seconds = int(response.headers["Retry-After"])
+    assert 1 <= seconds <= 60
+    assert response.json()["error_key"] == "login_rate_limit"
+    assert response.json()["error_params"] == {"seconds": seconds}
 
 
 def test_successful_login_clears_past_failures(client, settings):

@@ -13,7 +13,7 @@ tar --exclude=__pycache__ --exclude='*.pyc' -czf dist/gpu-starter.tar.gz \
 )
 if (($#)); then
     [[ $# -eq 2 && $1 =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ && $2 =~ ^[a-zA-Z0-9_.-]+$ ]] || {
-        echo "Käyttö: bash scripts/package.sh [OWNER/REPO v0.1.0]" >&2; exit 1;
+        echo "Usage: bash scripts/package.sh [OWNER/REPO v0.1.0]" >&2; exit 1;
     }
     python3 - "$1" "$2" <<'PY'
 from pathlib import Path
@@ -25,8 +25,8 @@ source = Path('install.sh').read_text()
 source = source.replace('source_url=""', f'source_url="{url}"', 1)
 source = source.replace('checksum=""', f'checksum="{checksum}"', 1)
 Path('dist/install.sh').write_text(source)
-print('Julkaisuasennin: dist/install.sh (paketin osoite ja SHA-256 mukana)')
+print('Release installer: dist/install.sh (includes the package URL and SHA-256)')
 PY
 fi
-echo "Julkaisupaketti: dist/gpu-starter.tar.gz"
+echo "Release package: dist/gpu-starter.tar.gz"
 cat dist/gpu-starter.tar.gz.sha256

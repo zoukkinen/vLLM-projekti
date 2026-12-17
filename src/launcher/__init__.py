@@ -1,1 +1,1 @@
-"""Yhden GPU:n kokeiluympäristöjen hallinta."""
+"""Manage experimental environments on a single GPU."""

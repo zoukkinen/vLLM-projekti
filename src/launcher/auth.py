@@ -1,4 +1,4 @@
-"""Kirjautumisen yritysraja: peräkkäiset virheet ja tarkka odotusaika."""
+"""Sign-in rate limiting with consecutive failures and an exact retry time."""
 
 from collections import deque
 import hmac
@@ -7,6 +7,8 @@ import threading
 import time
 
 from fastapi import HTTPException
+
+from .messages import Message
 
 
 class LoginLimiter:
@@ -27,13 +29,13 @@ class LoginLimiter:
             attempts = self.failures.get(ip)
             if attempts and len(attempts) >= 8:
                 seconds = max(1, math.ceil(attempts[0] + 60 - now))
-                raise HTTPException(429, f"Liian monta kirjautumisyritystä. Odota {seconds} sekuntia.",
+                raise HTTPException(429, Message("login_rate_limit", "Too many sign-in attempts. Try again in {seconds} seconds.", seconds=seconds),
                                     headers={"Retry-After": str(seconds)})
             if ip not in self.failures and len(self.failures) >= 4096:
-                raise HTTPException(429, "Kirjautuminen on ruuhkautunut. Yritä hetken kuluttua.",
+                raise HTTPException(429, Message("login_overloaded", "Sign-in is busy. Try again in a moment."),
                                     headers={"Retry-After": "60"})
             if not hmac.compare_digest(candidate.encode(), expected.encode()):
                 self.failures.setdefault(ip, deque()).append(now)
-                raise HTTPException(401, "Virheellinen salasana.")
-            # Onnistunut kirjautuminen aloittaa uuden yritysjakson.
+                raise HTTPException(401, Message("invalid_password", "Incorrect password."))
+            # Successful sign-in resets the attempt count.
             self.failures.pop(ip, None)

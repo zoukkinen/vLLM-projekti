@@ -1,83 +1,89 @@
 <!doctype html>
-<html lang="fi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>GPU Studio · Mallien hallinta</title>
+  <title data-i18n="title">GPU Studio · Model management</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/i18n.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <main>
-    <header><a class="brand" href="/">GPU<span>STUDIO</span></a><span class="eyebrow">Yksi GPU. Monta mahdollisuutta.</span><button id="logout" class="quiet" hidden>Kirjaudu ulos</button></header>
+    <header><a class="brand" href="/">GPU<span>STUDIO</span></a><div class="language-control">
+      <label for="language" data-i18n="language">Language</label>
+      <select id="language">
+        <option value="en" lang="en">English</option>
+        <option value="sv" lang="sv">Svenska</option>
+        <option value="de" lang="de">Deutsch</option>
+      </select>
+    </div><button id="logout" class="quiet" hidden data-i18n="logout">Sign out</button></header>
     <section id="login-view" class="login-panel">
-      <span class="eyebrow accent">OMA MALLIPALVELIMESI</span>
-      <h1>Ideasta<br>ensimmäiseen kokeiluun.</h1>
-      <p>Kielimallit, kuvagenerointi ja visuaaliset työnkulut yhdessä paikassa.</p>
+      <h1 data-i18n="loginTitle">Sign in to GPU Studio</h1>
+      <p data-i18n="loginDescription">Manage language models, image generation, and visual workflows.</p>
       <form id="login-form">
-        <label for="password">Hallinnan salasana</label>
-        <div class="login-fields"><input id="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Avaa hallinta <span aria-hidden="true">↗</span></button></div>
-        <p class="muted">Salasana löytyy palvelimen <code>.env</code>-tiedostosta. Paikallisen esikatselun salasana näkyy käynnistysterminaalissa.</p>
+        <label for="password" data-i18n="adminPassword">Administrator password</label>
+        <div class="login-fields"><input id="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit"><span data-i18n="login">Sign in</span> <span aria-hidden="true">↗</span></button></div>
+        <p class="muted" data-i18n="passwordLocation">The password is in the server’s .env file. The local preview prints its password in the terminal at startup.</p>
       </form>
     </section>
     <div id="studio" hidden>
-      <p id="demo-notice" class="notice" hidden>ESIKATSELU — Käynnistykset ja mallilataukset ovat simuloituja. API-avaimet ovat testiarvoja; oikeat mallipalvelut ja ComfyUI-editori eivät ole käytössä.</p>
-      <section class="intro"><div><span class="eyebrow accent">KOKEILUYMPÄRISTÖ</span><h1>Mitä luodaan tänään?</h1><p>Valitse ympäristö ja malli. Hoidamme latauksen ja vaihdon.</p></div><div class="gpu-tag"><span class="dot"></span> Yksi ympäristö kerrallaan</div></section>
+      <p id="demo-notice" class="notice" hidden data-i18n="demoNotice">PREVIEW: Starts and model downloads are simulated. API keys are for testing. Model services and the ComfyUI editor are unavailable.</p>
+      <section class="intro"><div><h1 data-i18n="studioTitle">Model environments</h1><p data-i18n="studioDescription">Select an environment and a model to download and start it.</p></div><div class="gpu-tag"><span class="dot"></span> <span data-i18n="singleEnvironment">One environment at a time</span></div></section>
       <section class="status-panel" aria-live="polite" aria-atomic="true">
-        <div><span id="phase" class="badge">Tarkistetaan</span><h2 id="status-title">Yhdistetään palvelimeen…</h2><p id="status-message">Hetki vielä.</p></div>
-        <button id="stop" class="secondary">Pysäytä ympäristö</button>
+        <div><span id="phase" class="badge" data-i18n="checking">Checking</span><h2 id="status-title" data-i18n="connecting">Connecting to the server…</h2><p id="status-message" data-i18n="wait">Please wait.</p></div>
+        <button id="stop" class="secondary" data-i18n="stop">Stop environment</button>
       </section>
-      <p id="comfy-demo-note" class="muted" hidden>ComfyUI:n käynnistys on simuloitu. Varsinainen editori avautuu vasta oikeassa GPU-ympäristössä.</p>
+      <p id="comfy-demo-note" class="muted" hidden data-i18n="demoComfy">ComfyUI startup is simulated. The editor is available when running with a GPU.</p>
       <p id="status-error" class="error" hidden></p>
-      <p id="hf-warning" class="notice" hidden>Hugging Face -tokenia ei ole asetettu. Julkisia malleja voi ladata; rajoitetut mallit tarvitsevat hyväksytyt käyttöehdot ja <code>HF_TOKEN</code>-arvon.</p>
+      <p id="hf-warning" class="notice" hidden data-i18n="hfWarning">Hugging Face token missing. You can download public models. For restricted models, accept their terms and set HF_TOKEN.</p>
       <section id="storage-panel" class="connection-panel" hidden>
         <div class="section-heading">
-          <div><h2>Levytila ja mallit</h2><p id="storage-summary" class="muted" aria-live="polite"></p></div>
-          <button id="refresh-storage" type="button" class="secondary">Päivitä levytila</button>
+          <div><h2 data-i18n="storageHeading">Disk space and models</h2><p id="storage-summary" class="muted" aria-live="polite"></p></div>
+          <button id="refresh-storage" type="button" class="secondary" data-i18n="refreshStorage">Refresh disk space</button>
         </div>
         <details id="storage-details">
-          <summary>Tallennetut mallit</summary>
+          <summary data-i18n="storedModels">Stored models</summary>
           <fieldset id="storage-controls">
             <label class="storage-toggle"><input id="automatic-eviction" type="checkbox">
-              Poista tarvittaessa pisimpään käyttämättä olleita malleja uuden latauksen tieltä
+              <span data-i18n="evictionLabel">Automatically remove least recently used models to make room for new downloads</span>
             </label>
-            <p class="muted">Latauksille jätetään 10 GiB varatilaa. Säilytettäviksi merkityt mallit suojataan poistamiselta.</p>
+            <p class="muted" data-i18n="reserve">Downloads leave 10 GiB free. Pinned models are protected from deletion.</p>
             <ul id="stored-models" class="storage-list"></ul>
           </fieldset>
           <p id="storage-notice" class="muted" aria-live="polite"></p>
         </details>
       </section>
-      <section class="cards" aria-label="Ympäristöt">
-        <article class="card" data-project="vllm"><div class="card-top"><span class="number">01 / TEKSTI</span><span class="container-state">—</span></div><h2>vLLM</h2><p class="description">Promptit, koodi ja keskustelu. Kielimalli omien sovellustesi käyttöön.</p><label for="model-vllm">Kielimalli</label><select id="model-vllm"></select><input class="custom-model" aria-label="Oma vLLM-malli" placeholder="organisaatio/malli" hidden><p class="model-note"></p><button class="start">Käynnistä vLLM <span aria-hidden="true">↗</span></button></article>
-        <article class="card" data-project="omni"><div class="card-top"><span class="number">02 / KUVA-API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description">Muuta sanat kuviksi. Kokeile FLUX-malleja sovelluksesi rajapinnasta.</p><label for="model-omni">Kuvamalli</label><select id="model-omni"></select><input class="custom-model" aria-label="Oma Omni-malli" placeholder="organisaatio/malli" hidden><p class="model-note"></p><button class="start">Käynnistä Omni <span aria-hidden="true">↗</span></button></article>
-        <article class="card" data-project="comfyui"><div class="card-top"><span class="number">03 / TYÖNKULUT</span><span class="container-state">—</span></div><h2>ComfyUI</h2><p class="description">Rakenna kuvagenerointi vaiheittain. Tarkastele ja jatka työtä selaimessa.</p><label for="model-comfyui">Ladattava mallipaketti</label><select id="model-comfyui"></select><p class="model-note"></p><button class="start">Käynnistä ComfyUI <span aria-hidden="true">↗</span></button><a id="open-comfy" class="open-link" href="/comfy/" target="_blank" rel="noopener" hidden>Avaa ComfyUI ↗</a></article>
+      <section class="cards" data-i18n-aria-label="environments" aria-label="Environments">
+        <article class="card" data-project="vllm"><div class="card-top"><span class="number" data-i18n="textCategory">TEXT</span><span class="container-state">—</span></div><h2>vLLM</h2><p class="description" data-i18n="vllmDesc">Run a language model for prompts, coding, or chat in your apps.</p><label for="model-vllm" data-i18n="languageModel">Language model</label><select id="model-vllm"></select><input class="custom-model" data-i18n-aria-label="customVllm" aria-label="Custom vLLM model" data-i18n-placeholder="repoPlaceholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="startVllm">Start vLLM</span> <span aria-hidden="true">↗</span></button></article>
+        <article class="card" data-project="omni"><div class="card-top"><span class="number" data-i18n="omniCategory">IMAGE API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description" data-i18n="omniDesc">Generate images with FLUX models through an API.</p><label for="model-omni" data-i18n="imageModel">Image model</label><select id="model-omni"></select><input class="custom-model" data-i18n-aria-label="customOmni" aria-label="Custom Omni model" data-i18n-placeholder="repoPlaceholder" placeholder="organization/model" hidden><p class="model-note"></p><button class="start"><span data-i18n="startOmni">Start Omni</span> <span aria-hidden="true">↗</span></button></article>
+        <article class="card" data-project="comfyui"><div class="card-top"><span class="number" data-i18n="comfyCategory">WORKFLOWS</span><span class="container-state">—</span></div><h2>ComfyUI</h2><p class="description" data-i18n="comfyDesc">Build and run image generation workflows in your browser.</p><label for="model-comfyui" data-i18n="modelBundle">Model bundle</label><select id="model-comfyui"></select><p class="model-note"></p><button class="start"><span data-i18n="startComfy">Start ComfyUI</span> <span aria-hidden="true">↗</span></button><a id="open-comfy" class="open-link" href="/comfy/" target="_blank" rel="noopener" hidden data-i18n="openComfy">Open ComfyUI ↗</a></article>
       </section>
       <section class="connection-panel">
-        <div class="section-heading"><div><span class="eyebrow accent">YHDISTÄ SOVELLUKSEESI</span><h2>Osoite, avain ja ensimmäinen pyyntö.</h2></div><button id="show-connections" class="secondary">Näytä yhteystiedot</button></div>
+        <div class="section-heading"><div><h2 data-i18n="connectionTitle">API connection details</h2></div><button id="show-connections" class="secondary" data-i18n="showConnections">Show connection details</button></div>
         <div id="connections" hidden>
-          <label for="connection-project">Ympäristö</label>
-          <select id="connection-project"><option value="vllm">vLLM · keskustelu</option><option value="omni">vLLM-Omni · kuvat</option><option value="comfyui">ComfyUI · työnkulut</option></select>
-          <label for="api-url">API-osoite</label><input id="api-url" readonly>
-          <label for="api-key">API-avain</label><input id="api-key" readonly>
+          <label for="connection-project" data-i18n="environment">Environment</label>
+          <select id="connection-project"><option value="vllm" data-i18n="chatConnection">vLLM · chat</option><option value="omni" data-i18n="imageConnection">vLLM-Omni · images</option><option value="comfyui" data-i18n="comfyConnection">ComfyUI · workflows</option></select>
+          <label for="api-url" data-i18n="apiUrl">API URL</label><input id="api-url" readonly>
+          <label for="api-key" data-i18n="apiKey">API key</label><input id="api-key" readonly>
           <div id="model-id-field" hidden>
-            <label for="model-id">Model ID</label>
+            <label for="model-id" data-i18n="modelId">Model ID</label>
             <div class="connection-field">
-              <input id="model-id" readonly spellcheck="false" placeholder="Käynnistä malli ensin">
-              <button id="copy-model-id" type="button" class="quiet" disabled>Kopioi Model ID</button>
+              <input id="model-id" readonly spellcheck="false" data-i18n-placeholder="startFirst" placeholder="Start a model first">
+              <button id="copy-model-id" type="button" class="quiet" disabled data-i18n="copyModelId">Copy Model ID</button>
             </div>
             <span id="model-id-copy-status" class="muted" role="status"></span>
             <p id="model-context" class="muted" hidden></p>
           </div>
-          <p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet">Kopioi esimerkki</button>
-          <p class="muted">Vain käynnissä oleva ympäristö vastaa. Avaimet ovat ympäristökohtaisia. Jaa ne vain luotetuille sovelluksille.</p>
+          <p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet" data-i18n="copyExample">Copy example</button>
+          <p class="muted" data-i18n="safeKeys">Only the running environment responds. Keys are specific to each environment. Share them only with trusted apps.</p>
         </div>
       </section>
-      <details class="logs"><summary>Palveluloki ja vianmääritys</summary><div class="log-controls"><label for="log-project">Ympäristö</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet">Päivitä loki</button></div><pre id="log-output">Valitse ympäristö ja päivitä loki.</pre></details>
-      <p class="muted footnote">Ensimmäinen mallilataus voi kestää pitkään. Tallennettu malli käynnistyy välimuistista. Odota toiminnon valmistumista ennen seuraavaa valintaa.</p>
+      <details class="logs"><summary data-i18n="serviceLogs">Service logs and diagnostics</summary><div class="log-controls"><label for="log-project" data-i18n="environment">Environment</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet" data-i18n="refreshLogs">Refresh logs</button></div><pre id="log-output" data-i18n="logPrompt">Select an environment and refresh the logs.</pre></details>
+      <p class="muted footnote" data-i18n="downloadFootnote">The first download may take a while. Stored models start from the cache. Wait for the current operation to finish before starting another.</p>
     </div>
     <p id="feedback" role="alert" hidden></p>
-    <footer><span>GPU STUDIO / TESTAUS</span><span>Teksti → kuva → 3D → Blender</span></footer>
   </main>
 </body>
 </html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Luo .env suorittamatta sen sisältöä koodina; säilytä aiemmat asetukset."""
+"""Create .env without executing its contents and preserve existing settings."""
 
 import argparse
 import os
@@ -15,12 +15,12 @@ def read_env(path):
             continue
         match = re.fullmatch(r"([A-Z][A-Z0-9_]*)=(.*)", line)
         if not match:
-            raise ValueError(".env: käytä KEY=value-muotoa ilman export-etuliitettä.")
+            raise ValueError(".env: use KEY=value syntax without the export prefix.")
         key, value = match.groups()
         if any(c in value for c in "'\"`$") or value != value.strip():
-            raise ValueError(f".env: {key}: lainausmerkit, $ ja reunavälilyönnit eivät ole sallittuja.")
+            raise ValueError(f".env: {key}: quotes, dollar signs, and surrounding spaces are not allowed.")
         if key in values:
-            raise ValueError(f".env: asetus {key} toistuu.")
+            raise ValueError(f".env: duplicate setting {key}.")
         values[key] = value
     return values
 
@@ -29,7 +29,7 @@ def initialize(directory):
     directory = Path(directory)
     path = directory / ".env"
     if path.is_symlink():
-        raise ValueError(".env ei saa olla symbolinen linkki.")
+        raise ValueError(".env must be a regular file, not a symbolic link.")
     template = directory / ".env.example"
     values = read_env(path) if path.exists() else {}
     defaults = read_env(template)
@@ -37,8 +37,8 @@ def initialize(directory):
         if not values.get(key):
             values[key] = secrets.token_urlsafe(32)
         if len(values[key]) < 16:
-            raise ValueError(f"{key}: vähintään 16 merkkiä.")
-    # Säilytä kommentit ja käyttäjän asetukset; täydennä uudet oletukset.
+            raise ValueError(f"{key}: must be at least 16 characters long.")
+    # Preserve comments and user settings, and fill in missing defaults.
     lines = path.read_text().splitlines() if path.exists() else template.read_text().splitlines()
     found = set()
     for i, line in enumerate(lines):
@@ -65,4 +65,4 @@ if __name__ == "__main__":
     parser.add_argument("directory", nargs="?", default=".")
     args = parser.parse_args()
     initialize(args.directory)
-    print(".env valmis. Nykyiset asetukset ja salaisuudet säilytetty.")
+    print(".env is ready. Existing settings and secrets were preserved.")

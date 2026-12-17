@@ -1,34 +1,34 @@
 # GPU Studio v0.1.0-alpha.7
 
-NVIDIA GPU -esijulkaisu Ubuntu-palvelimille. Oletusasennus valmistelee vLLM:n, vLLM-Omnin ja ComfyUI:n ja käynnistää salasanalla suojatun hallinnan. Mallipainot ladataan ensimmäisen mallivalinnan yhteydessä.
+An NVIDIA GPU prerelease for Ubuntu servers. The default installation prepares vLLM, vLLM-Omni, and ComfyUI, then starts the password-protected dashboard. Model weights are downloaded the first time a model is selected.
 
-## Tässä versiossa
+## Changes in this version
 
-- vLLM sovittaa oletuksena kontekstin mallin tukemaan pituuteen ja käytettävissä olevaan GPU-muistiin. Qwen2.5 Coder 32B voi käyttää YaRN:n avulla mallikortissa kuvattua pitkää kontekstia.
-- vLLM:n ja Omnin keskustelumallien automaattiset työkalukutsut ovat käytössä ilman erillistä asetusta.
-- Qwen2:n työkalujäsennin tunnistaa sekä alaviivalla että yhdysmerkillä kirjoitetut työkalutunnisteet myös suoratoistossa.
-- Toteutunut kontekstiraja näkyy Model ID:n yhteydessä, kun aktiivinen rajapinta ilmoittaa sen.
+- By default, vLLM fits the context length to the model and available GPU memory. Qwen2.5 Coder 32B can use the long context described in its model card through YaRN.
+- Automatic tool calling is enabled for vLLM and Omni chat models.
+- The Qwen2 tool parser handles both underscore and hyphen spellings of tool tags, including in streaming responses.
+- The effective context limit appears next to Model ID when the active API reports it.
 
-## Asennus
+## Installation
 
-Lataa julkaisun `install.sh`. Varmista, että palvelimen `nvidia-smi` toimii, ja aja:
+Download `install.sh` from the release. Check that `nvidia-smi` works on the server, then run:
 
 ```bash
 sudo bash install.sh
 ```
 
-Jos palvelimella on GPU Studion CPU-esikatselu hakemistossa `/opt/gpu-starter-cpu`, päivitä komennolla:
+If GPU Studio's CPU preview is already installed in `/opt/gpu-starter-cpu`, upgrade with:
 
 ```bash
 sudo bash install.sh --from-cpu-test
 ```
 
-Päivitys säilyttää tunnukset ja porttiasetukset. CPU-esikatselu pysäytetään GPU-imagejen valmistuttua, ja asennin yrittää käynnistää sen uudelleen, jos GPU-hallinnan käynnistys epäonnistuu. Lisätiedot ja palautuskomennot löytyvät [ylläpito-ohjeesta](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#päivitys-cpu-esikatselusta-nvidia-gpu-tilaan).
+The upgrade preserves credentials and port settings. The installer stops the CPU preview after preparing the GPU images and tries to restart it if the GPU dashboard fails to start. See the [operations guide](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#upgrade-from-cpu-preview-to-nvidia-gpu-mode) for details and rollback commands.
 
-`--cpu-test` on käytettävissä Ubuntu-koneilla ilman GPU:ta. Tilassa simuloidaan mallien käynnistys ja vaihdot.
+Use `--cpu-test` on Ubuntu machines without a GPU. This mode simulates startup and model switching.
 
-Päivitä olemassa oleva GPU-asennus [ylläpito-ohjeen](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#pysyvät-tiedot-ja-päivitys) mukaan. Aseta vanhan oletuksen tilalle `MAX_MODEL_LEN=auto`. Rakenna hallintakontti uudelleen ja käynnistä malli hallinnasta.
+For existing GPU installations, see the [operations guide](https://github.com/zoukkinen/vLLM-projekti/blob/main/docs/operations.md#persistent-data-and-upgrades). Replace the old default with `MAX_MODEL_LEN=auto`, rebuild the dashboard container, and start the model from the dashboard.
 
-## Varmennuksen tila
+## Verification
 
-Kontekstiasetuksen oletusarvo, työkalukutsujen käynnistysasetukset, Qwen2:n tunnisteiden käsittely ja kontekstirajan näyttäminen on testattu paikallisesti.
+The default context setting, tool calling options, Qwen2 tag handling, and context display were verified locally.

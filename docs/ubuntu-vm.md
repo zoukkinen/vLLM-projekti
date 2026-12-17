@@ -1,16 +1,16 @@
-# Ubuntu-virtuaalikone ilman GPU:ta
+# Ubuntu VM without a GPU
 
-`--cpu-test` testaa oikean Ubuntu-asennuksen, Dockerin ja hallinnan ilman GPU:ta. Mallipalvelut ovat simuloituja. Tässä tilassa ei tehdä oikeaa kieli- tai kuvamallin CPU-laskentaa.
+`--cpu-test` tests the real Ubuntu installation, Docker, and dashboard without a GPU. Model services are simulated. No actual language or image inference runs on the CPU in this mode.
 
-## Virtuaalikoneen valmistelu
+## Prepare the VM
 
-Käytä Ubuntu Server 22.04-, 24.04- tai 26.04 LTS -versiota ja x86_64-arkkitehtuuria. Kevyen hallintatestin lähtöarvoiksi voi varata 2 virtuaalista CPU-ydintä, 4 GiB muistia ja 30 GiB levyä. Nämä ovat testin lähtöarvoja, eivät mitattuja minimivaatimuksia tai oikeiden malliajojen kapasiteettilupauksia.
+Use the x86_64 edition of Ubuntu Server 22.04, 24.04, or 26.04 LTS. For a lightweight dashboard test, start with 2 virtual CPU cores, 4 GiB of RAM, and 30 GiB of disk space. These are starting values for this test. Production inference and minimum requirements have not been measured.
 
-Virtuaalikone tarvitsee internetyhteyden Dockerin ja Python-riippuvuuksien lataamiseen. Ota SSH käyttöön ja selvitä VM:n IP-osoite. GPU:n läpivientiä tai NVIDIA-ajuria ei tarvita.
+The VM needs internet access to install Docker and Python dependencies. Enable SSH and find the VM's IP address. This profile needs neither GPU passthrough nor an NVIDIA driver.
 
-## Asennus GitHubista virtuaalikoneeseen
+## Install in the VM from GitHub
 
-Suorita seuraavat komennot Ubuntu-virtuaalikoneen terminaalissa tai SSH-yhteydellä siihen:
+Run these commands in the VM's Ubuntu terminal or over SSH:
 
 ```bash
 sudo apt-get update
@@ -20,23 +20,23 @@ cd vLLM-projekti
 sudo bash install.sh --cpu-test
 ```
 
-Työasemalta ei tarvitse muodostaa tai siirtää pakettia. Git-klooni ei sisällä työaseman `.env`:iä tai sen salasanoja. Jos hakemisto on jo olemassa, käytä nykyistä lähdekansiota uuden kloonauksen sijaan.
+You can clone directly in the VM. The clone excludes your workstation's `.env` and passwords. Reuse an existing checkout if you have one.
 
-Asennin kopioi tiedostot hakemistoon `/opt/gpu-starter-cpu`, luo omat satunnaiset tunnukset ja käynnistää vain hallintakontin. Compose-projekti `gpu-starter-cpu` ja state-volume `gpu-starter-cpu-state` ovat erillään GPU-asennuksesta.
+The installer copies files to `/opt/gpu-starter-cpu`, creates separate random credentials, and starts only the dashboard container. The `gpu-starter-cpu` Compose project and `gpu-starter-cpu-state` volume are separate from the GPU installation.
 
-Asennin ohittaa `nvidia-smi`-vaatimuksen, NVIDIA Container Toolkitin, CUDA-testikontin, ComfyUI:n rakentamisen ja vLLM-/Omni-imagejen lataamisen. CPU-testikontille ei liitetä Docker-socketia tai GPU-laitteita. Olemassa olevan Dockerin asetuksia ei muuteta NVIDIA-runtimea varten.
+In CPU test mode, the installer skips the `nvidia-smi` requirement, NVIDIA Container Toolkit, the CUDA test container, the ComfyUI build, and the vLLM and Omni image pulls. It does not mount a Docker socket or GPU devices into the dashboard or configure the NVIDIA runtime.
 
-## Hallinnan avaaminen
+## Open the dashboard
 
-Katso salasana virtuaalikoneessa:
+Look up the password in the VM:
 
 ```bash
 sudo nano /opt/gpu-starter-cpu/.env
 ```
 
-Avaa työaseman selaimessa `http://VM-IP` ja käytä `ADMIN_PASSWORD`-arvoa. Tämä on eri salasana kuin työaseman paikallisessa esikatselussa. Näkymän ESIKATSELU-ilmoitus kuuluu CPU-testitilaan.
+Open `http://VM-IP` in your workstation browser and use `ADMIN_PASSWORD`. The workstation's local preview uses its own password. Look for the preview notice to confirm CPU test mode.
 
-Jos VM:n portti 80 on jo käytössä, vaihda sen `.env`:iin `HTTP_PORT=8080` ja luo hallinta uudelleen root-komentotulkissa:
+If port 80 is taken, set `HTTP_PORT=8080` in the VM's `.env` and recreate the dashboard from a root shell:
 
 ```bash
 sudo -i
@@ -45,19 +45,19 @@ docker compose -f compose.cpu.yaml up -d --force-recreate launcher
 exit
 ```
 
-Silloin osoite on `http://VM-IP:8080`. NAT-verkko voi edellyttää VM-ohjelman porttiohjausta. Käytä yksityistä VM-verkkoa tai SSH-tunnelia; HTTP ei salaa tunnuksia.
+The new address is `http://VM-IP:8080`. NAT mode may require forwarding a port in the VM software. Use a private VM network or SSH tunnel, since HTTP sends credentials unencrypted.
 
-## Testin hyväksymiskriteerit
+## Acceptance criteria
 
-- Asennus onnistuu ilman GPU:ta ja päätyy terveeseen hallintakonttiin.
-- Kirjautuminen, väärä salasana ja uloskirjautuminen toimivat.
-- vLLM → Omni → ComfyUI -valinnat etenevät simuloidusti latauksesta käyttövalmiuteen; vain yksi on kerrallaan aktiivinen.
-- API-ohjeet ja testiavaimet näkyvät kirjautuneelle. Malli-API palauttaa esikatselussa 501:n.
-- Oma vLLM-malli `demo/fail` tuottaa testivirheen, josta voi jatkaa toiseen malliin.
-- VM:n uudelleenkäynnistyksen jälkeen hallinta käynnistyy ja simuloidut mallipalvelut odottavat uutta valintaa.
-- `.env`-tunnukset säilyvät hallintakontin uudelleenluonnissa.
+- Installation completes without a GPU and the dashboard container is healthy.
+- Login, incorrect password handling, and logout work.
+- Simulated switches from vLLM to Omni to ComfyUI progress from download through readiness. Only one environment is active at a time.
+- Authenticated users can see API instructions and test keys. The model API returns HTTP 501 in the preview.
+- Starting the custom vLLM model `demo/fail` produces a recoverable test error.
+- After the VM restarts, the dashboard returns and simulated model services wait for a new selection.
+- `.env` credentials survive recreation of the dashboard container.
 
-Asennuskansio on rootin omistama (`0700`), joten avaa ylläpitoa varten root-komentotulkki. Tarkista tila ja loki virtuaalikoneessa:
+The installation directory is owned by root with permissions `0700`. Open a root shell for maintenance. Check status and logs in the VM:
 
 ```bash
 sudo -i
@@ -68,10 +68,10 @@ curl -fsS http://127.0.0.1/healthz
 exit
 ```
 
-Terveysvastauksessa pitää näkyä `"status":"ok"` ja `"mode":"demo"`. Käytä URL:ssa valitsemaasi porttia, jos muutit oletusta.
+Confirm that the health response contains `"status":"ok"` and `"mode":"demo"`. Use the selected port if you changed the default.
 
-## Varmennuksen rajaus
+## Test scope
 
-Tämä testi ei varmista GPU-ajuria, mallipalveluimagejen yhteensopivuutta, oikeita mallilatauksia, ComfyUI-editoria tai generointia. NVIDIA-palvelimen asennus ja todellinen GPU-muistin vapautuminen tarkistetaan myöhemmin erikseen.
+These checks cover the CPU test profile. Verify GPU driver support, model server images, real downloads, the ComfyUI editor, and generation on the NVIDIA server, along with release of GPU memory between models.
 
-CPU-testitila tarkistetaan sovellus- ja määritystesteillä. Puhdasta VM-asennusta ei ole vielä ajettu tässä istunnossa: libvirt-yhteys estyi, koska `/run/user/1000/libvirt` ei ole kirjoitettavissa agentin ympäristössä.
+Application and configuration tests cover CPU test mode. A clean VM installation was not run during the initial verification because the agent could not write to `/run/user/1000/libvirt`.

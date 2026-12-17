@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tarkista julkaisun rajattu tiedostosisältö paljastamatta salaisuuksia."""
+"""Check that the release contains only intended files without exposing secrets."""
 
 import argparse
 import importlib.util
@@ -31,22 +31,22 @@ def check(directory, secrets=()):
     for path in directory.rglob("*"):
         relative = path.relative_to(directory)
         if path.is_symlink():
-            raise ValueError(f"Symbolinen linkki julkaisussa: {relative}")
+            raise ValueError(f"Symbolic link in the release: {relative}")
         if set(relative.parts) & DENIED_DIRS:
-            raise ValueError(f"Paikallinen tiedosto julkaisussa: {relative}")
+            raise ValueError(f"Local file in the release: {relative}")
         if not path.is_file():
             continue
         if ((path.name == ".env" or path.name.startswith(".env.")) and path.name != ".env.example") or path.suffix in DENIED_SUFFIXES:
-            raise ValueError(f"Julkaisuun kuulumaton tiedosto: {relative}")
+            raise ValueError(f"Unexpected file in the release: {relative}")
         content = path.read_text(encoding="utf-8")
         if re.search(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", content):
-            raise ValueError(f"Yksityinen avain tiedostossa: {relative}")
+            raise ValueError(f"Private key in file: {relative}")
         if TOKEN.search(content) or any(secret in content for secret in secrets):
-            raise ValueError(f"Mahdollinen salaisuus tiedostossa: {relative}")
+            raise ValueError(f"Possible secret in file: {relative}")
         count += 1
     required = ("install.sh", "compose.yaml", "compose.cpu.yaml", ".env.example", "README.md")
     if not all((directory / name).is_file() for name in required):
-        raise ValueError("Julkaisusta puuttuu pakollisia tiedostoja.")
+        raise ValueError("The release is missing required files.")
     return count
 
 
@@ -54,4 +54,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    print(f"Julkaisun sisältö tarkistettu: {check(args.directory, configured_secrets())} tiedostoa.")
+    print(f"Release contents verified: {check(args.directory, configured_secrets())} files.")

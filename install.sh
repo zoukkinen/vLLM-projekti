@@ -6,25 +6,25 @@ usage() {
     cat <<'EOF'
 GPU Studio — Ubuntu 22.04/24.04/26.04 LTS, x86_64
 
-Paikallinen paketti: sudo bash install.sh
-Ilman GPU:ta:        sudo bash install.sh --cpu-test
-CPU-testistä GPU:lle: sudo bash install.sh --from-cpu-test
-Paketti verkosta:   sudo bash install.sh --source HTTPS_TAR_GZ --sha256 SHA256
+Local package:        sudo bash install.sh
+Without a GPU:        sudo bash install.sh --cpu-test
+From CPU test to GPU: sudo bash install.sh --from-cpu-test
+Remote package:       sudo bash install.sh --source HTTPS_TAR_GZ --sha256 SHA256
 
-  --source URL       Lataa julkinen lähdepaketti (HTTPS, tar.gz).
-  --sha256 HASH      Lähdepaketin SHA-256; pakollinen --source-valinnalle.
-  --cpu-test         Hallinta simuloiduilla mallipalveluilla; ei GPU:ta tai malliajoa.
-  --from-cpu-test    Siirrä /opt/gpu-starter-cpu:n asetukset GPU-asennukseen.
-  --directory PATH   Asennuskansio (/opt/gpu-starter tai /opt/gpu-starter-cpu).
-  --help             Näytä tämä ohje. Ei muuta järjestelmää.
+  --source URL       Download a public source package (HTTPS, tar.gz).
+  --sha256 HASH      Source package SHA-256, required with --source.
+  --cpu-test         Run the controller with simulated model services and no GPU or inference.
+  --from-cpu-test    Migrate /opt/gpu-starter-cpu settings to the GPU installation.
+  --directory PATH   Installation directory (/opt/gpu-starter or /opt/gpu-starter-cpu).
+  --help             Show this help without making changes.
 
-Asentaa Docker Enginen, Compose-liitännäisen ja NVIDIA Container Toolkitin.
-Rakentaa ComfyUI:n, lataa kaksi mallipalveluimagea ja luo kolme pysäytettyä
-GPU-ympäristöä. Käynnistää vain salasanalla suojatun hallinnan porttiin 80.
-Toimiva NVIDIA-ajuri on ennakkoehto. Skripti ei asenna ajuria tai käynnistä
-palvelinta uudelleen. Dockerin runtime-asetus voi vaatia Dockerin restartin.
-CPU-testitila asentaa vain Dockerin ja hallinnan. Se ei asenna NVIDIA-työkaluja,
-lataa mallipainoja tai rakenna oikeita vLLM-, Omni- ja ComfyUI-ympäristöjä.
+Installs Docker Engine, the Compose plugin, and NVIDIA Container Toolkit.
+Builds ComfyUI, pulls two model server images, and creates three stopped
+GPU environments. Starts only the password-protected controller on port 80.
+A working NVIDIA driver is required. The installer skips driver installation
+and host reboots. Configuring the Docker runtime may restart Docker.
+CPU test mode installs Docker and the controller without NVIDIA tools,
+model weights, or live vLLM, Omni, and ComfyUI environments.
 EOF
 }
 
@@ -37,7 +37,7 @@ cpu_dir=/opt/gpu-starter-cpu
 while (($#)); do
     case "$1" in
         --source|--sha256|--directory)
-            (($# >= 2)) || { echo "Puuttuva arvo: $1" >&2; exit 1; }
+            (($# >= 2)) || { echo "Missing value: $1" >&2; exit 1; }
             case "$1" in
                 --source) source_url=$2 ;;
                 --sha256) checksum=$2 ;;
@@ -47,7 +47,7 @@ while (($#)); do
         --help|-h) usage; exit 0 ;;
         --cpu-test) cpu_test=true; shift ;;
         --from-cpu-test) from_cpu_test=true; shift ;;
-        *) echo "Tuntematon valinta: $1" >&2; exit 1 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
 if [[ -z $install_dir ]]; then
@@ -58,41 +58,41 @@ if [[ -z $install_dir ]]; then
     fi
 fi
 
-[[ $EUID -eq 0 ]] || { echo "Suorita sudo bash install.sh" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Run sudo bash install.sh" >&2; exit 1; }
 [[ -f /etc/os-release ]] || exit 1
-# Ubuntu toimittaa tämän tiedoston osana käyttöjärjestelmää.
+# Ubuntu supplies this file as part of the operating system.
 # shellcheck disable=SC1091
 . /etc/os-release
 [[ $ID == ubuntu && ${VERSION_ID} =~ ^(22.04|24.04|26.04)$ ]] || {
-    echo "Tämä asennin tukee Ubuntu 22.04/24.04/26.04 LTS -palvelinta." >&2; exit 1;
+    echo "This installer supports Ubuntu Server 22.04, 24.04, and 26.04 LTS." >&2; exit 1;
 }
-[[ $(uname -m) == x86_64 ]] || { echo "Tämä paketti on tarkoitettu x86_64-palvelimelle." >&2; exit 1; }
-[[ $install_dir =~ ^/[a-zA-Z0-9/_-]+$ && $install_dir != / ]] || { echo "Virheellinen asennuspolku." >&2; exit 1; }
+[[ $(uname -m) == x86_64 ]] || { echo "This package requires an x86_64 server." >&2; exit 1; }
+[[ $install_dir =~ ^/[a-zA-Z0-9/_-]+$ && $install_dir != / ]] || { echo "Invalid installation path." >&2; exit 1; }
 install_dir=$(realpath -m -- "$install_dir")
-[[ $install_dir != / ]] || { echo "Virheellinen asennuspolku." >&2; exit 1; }
+[[ $install_dir != / ]] || { echo "Invalid installation path." >&2; exit 1; }
 if $from_cpu_test; then
     if $cpu_test || [[ $install_dir == "$(realpath -m -- "$cpu_dir")" ]]; then
-        echo "--from-cpu-test tarvitsee erillisen GPU-asennuskansion." >&2
+        echo "--from-cpu-test requires a separate GPU installation directory." >&2
         exit 1
     fi
     if [[ ! -f $cpu_dir/compose.cpu.yaml || ! -f $cpu_dir/.env || -L $cpu_dir/.env ]]; then
-        echo "CPU-testiasennuksen määritykset puuttuvat: $cpu_dir" >&2
+        echo "Missing CPU test installation configuration: $cpu_dir" >&2
         exit 1
     fi
     exec 9<"$cpu_dir/compose.cpu.yaml"
-    flock -n 9 || { echo "CPU-testiasennuksen päivitys on jo käynnissä." >&2; exit 1; }
+    flock -n 9 || { echo "A CPU test installation upgrade is already running." >&2; exit 1; }
 fi
 if [[ -n $source_url ]]; then
     [[ $source_url == https://* && $checksum =~ ^[a-fA-F0-9]{64}$ ]] || {
-        echo "Verkkopaketti tarvitsee HTTPS-osoitteen ja --sha256-tarkistussumman." >&2; exit 1;
+        echo "Remote packages require an HTTPS URL and a --sha256 checksum." >&2; exit 1;
     }
 fi
 if ! $cpu_test && { ! command -v nvidia-smi >/dev/null || ! nvidia-smi >/dev/null; }; then
-    echo "Toimiva NVIDIA-ajuri puuttuu. Asenna GPU:lle sopiva ajuri palveluntarjoajan ohjeella ja aja asennin uudelleen." >&2
+    echo "A working NVIDIA driver is required. Follow your provider's driver installation instructions, then run this installer again." >&2
     exit 1
 fi
 
-echo "[1/7] Esitarkistus ja asennustiedostot"
+echo "[1/7] Checking prerequisites and installing dependencies"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 tar
 work_dir=$(mktemp -d)
@@ -102,12 +102,12 @@ cpu_compose=(docker compose --project-directory "$cpu_dir" --env-file "$cpu_dir/
 cleanup() {
     local status=$?
     if ((status != 0)) && $cutover; then
-        echo "GPU-hallinnan käynnistys epäonnistui. Palautetaan aiempi tila." >&2
+        echo "GPU controller startup failed. Restoring the previous state." >&2
         if ! "${compose[@]}" stop launcher; then
-            echo "GPU-hallinnan pysäytys epäonnistui. Tarkista konttien tila." >&2
+            echo "Could not stop the GPU controller. Check the container status." >&2
         fi
         if $cpu_was_running && ! "${cpu_compose[@]}" start launcher; then
-            echo "CPU-testihallinnan palautus epäonnistui. Tarkista konttien tila." >&2
+            echo "Could not restore the CPU test controller. Check the container status." >&2
         fi
     fi
     rm -rf "$work_dir"
@@ -119,9 +119,9 @@ trap 'exit 143' TERM
 if [[ -n $source_url ]]; then
     curl --proto '=https' --proto-redir '=https' -fSL --retry 3 "$source_url" -o "$work_dir/package.tar.gz"
     printf '%s  %s\n' "$checksum" "$work_dir/package.tar.gz" | sha256sum --check --status || {
-        echo "Paketin SHA-256 ei täsmää." >&2; exit 1;
+        echo "The package SHA-256 does not match." >&2; exit 1;
     }
-    # Python 3.10/3.12/3.14: hyväksytään vain tiedostot ja hakemistot, ei linkkejä.
+    # Python 3.10/3.12/3.14: allow only regular files and directories.
     python3 - "$work_dir/package.tar.gz" "$work_dir/source" <<'PY'
 import pathlib, sys, tarfile
 root = pathlib.Path(sys.argv[2])
@@ -130,28 +130,28 @@ with tarfile.open(sys.argv[1]) as archive:
     for member in archive.getmembers():
         path = pathlib.PurePosixPath(member.name)
         if path.is_absolute() or '..' in path.parts or not (member.isfile() or member.isdir()):
-            raise SystemExit('Paketissa on kielletty polku tai linkki.')
+            raise SystemExit('The package contains an invalid path or a link.')
     archive.extractall(root, filter='data') if sys.version_info >= (3, 12) else archive.extractall(root)
 PY
     mapfile -t roots < <(find "$work_dir/source" -name compose.yaml -type f)
-    [[ ${#roots[@]} -eq 1 ]] || { echo "Paketista ei löytynyt yksikäsitteistä projektia." >&2; exit 1; }
+    [[ ${#roots[@]} -eq 1 ]] || { echo "The package must contain exactly one project." >&2; exit 1; }
     package_dir=$(dirname "${roots[0]}")
 else
     package_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-    [[ -f $package_dir/compose.yaml ]] || { echo "Lataa koko projekti tai käytä --source-valintaa." >&2; exit 1; }
+    [[ -f $package_dir/compose.yaml ]] || { echo "Download the full project or use --source." >&2; exit 1; }
 fi
 if [[ -d $install_dir && $package_dir != "$install_dir" ]] && [[ -n $(ls -A "$install_dir") ]]; then
-    echo "Kohdekansio ei ole tyhjä. Päivitys: katso docs/operations.md. Asennin ei ylikirjoita nykyistä asennusta." >&2
+    echo "The destination is not empty. See docs/operations.md to upgrade an existing installation." >&2
     exit 1
 fi
 install -d -m 0700 "$install_dir"
 if [[ $package_dir != "$install_dir" ]]; then
-    # Julkiseen pakettiin kuuluvat vain luetellut lähdetiedostot.
+    # Copy only the listed public source files.
     for entry in compose.yaml compose.cpu.yaml requirements.txt requirements-dev.txt containers src config scripts docs README.md .env.example .dockerignore .gitignore; do
         cp -R "$package_dir/$entry" "$install_dir/"
     done
     cp "$package_dir/install.sh" "$install_dir/"
-    # Olemassa olevan paikallisen .env:n asetukset säilytetään, tiedostoa ei tulosteta.
+    # Preserve existing local .env settings without printing them.
     if ! $from_cpu_test && [[ -f $package_dir/.env && -z $source_url ]]; then
         install -m 0600 "$package_dir/.env" "$install_dir/.env"
     fi
@@ -166,11 +166,11 @@ if $cpu_test; then
     compose+=(-f compose.cpu.yaml)
 fi
 
-echo "[2/7] Docker Engine ja Compose"
+echo "[2/7] Docker Engine and Compose"
 if ! command -v docker >/dev/null; then
     for conflict in docker.io docker-compose docker-compose-v2 podman-docker containerd runc; do
         if [[ $(dpkg-query -W -f='${Status}' "$conflict" 2>/dev/null || true) == 'install ok installed' ]]; then
-            echo "Ristiriitainen paketti $conflict. Selvitä olemassa oleva konttiympäristö ennen asennusta." >&2; exit 1
+            echo "Conflicting package $conflict. Check the existing container setup before installation." >&2; exit 1
         fi
     done
     install -m 0755 -d /etc/apt/keyrings
@@ -189,7 +189,7 @@ EOF
 fi
 systemctl enable --now docker
 docker info >/dev/null
-docker compose version --short | python3 -c 'import re,sys; v=tuple(map(int,re.search(r"(\d+)\.(\d+)",sys.stdin.read()).groups())); assert v >= (2,30), "Docker Compose >= 2.30 tarvitaan"'
+docker compose version --short | python3 -c 'import re,sys; v=tuple(map(int,re.search(r"(\d+)\.(\d+)",sys.stdin.read()).groups())); assert v >= (2,30), "Docker Compose >= 2.30 is required"'
 
 if ! $cpu_test; then
     echo "[3/7] NVIDIA Container Toolkit"
@@ -206,28 +206,28 @@ if ! $cpu_test; then
             cp /etc/docker/daemon.json "/etc/docker/daemon.json.gpu-starter.$(date +%s).bak"
         fi
         nvidia-ctk runtime configure --runtime=docker
-        echo "Docker käynnistetään uudelleen uuden NVIDIA-runtime-asetuksen vuoksi."
+        echo "Restarting Docker to apply the NVIDIA runtime configuration."
         systemctl restart docker
     fi
-    echo "[4/7] GPU:n näkyvyys kontissa"
+    echo "[4/7] Checking GPU access inside a container"
     docker run --rm --gpus '"device=0"' nvidia/cuda:12.8.1-base-ubuntu24.04 nvidia-smi
 else
-    echo "[3/7] CPU-testitila: NVIDIA-työkaluja ei asenneta"
-    echo "[4/7] CPU-testitila: GPU-tarkistusta ei tarvita"
+    echo "[3/7] CPU test mode: skipping NVIDIA tools"
+    echo "[4/7] CPU test mode: skipping the GPU check"
 fi
 
 if $cpu_test; then
-    echo "[5/7] Hallintaimagen rakentaminen"
+    echo "[5/7] Building the controller image"
     "${compose[@]}" build launcher
-    echo "[6/7] Kolme mallipalvelua simuloidaan; malleja tai GPU-imageja ei ladata"
+    echo "[6/7] Simulating three model services without downloading models or GPU images"
 else
-    echo "[5/7] Hallinta ja ComfyUI-image (voi kestää pitkään)"
+    echo "[5/7] Building controller and ComfyUI images (this may take a while)"
     "${compose[@]}" --profile build build
-    echo "[6/7] Kolmen pysäytetyn ympäristön luonti ja palveluimagejen lataus"
-    # Valmisteleva prosessi käyttää samaa lukkoa kuin hallinta.
+    echo "[6/7] Creating three stopped environments and pulling service images"
+    # Preparation uses the same lock as the controller.
     "${compose[@]}" run --rm --no-deps launcher python -m launcher.prepare
 fi
-echo "[7/7] Hallinnan käynnistys"
+echo "[7/7] Starting the controller"
 if $from_cpu_test; then
     running_cpu=$("${cpu_compose[@]}" ps --status running -q launcher)
     if [[ -n $running_cpu ]]; then
@@ -235,18 +235,18 @@ if $from_cpu_test; then
     fi
     cutover=true
     if $cpu_was_running; then
-        echo "Vaihdetaan CPU-testihallinnasta GPU-hallintaan."
+        echo "Switching from the CPU test controller to the GPU controller."
         "${cpu_compose[@]}" stop launcher
     fi
 fi
 if ! "${compose[@]}" up -d --wait --wait-timeout 120 launcher; then
-    echo "Hallinnan käynnistys epäonnistui. Tarkista: cd $install_dir && ${compose[*]} logs launcher" >&2
+    echo "Controller startup failed. Check: cd $install_dir && ${compose[*]} logs launcher" >&2
     exit 1
 fi
 cutover=false
-echo "Valmis. Hallinta: http://PALVELIMEN-IP:80 (tai .env-tiedoston HTTP_PORT)."
-echo "Salasana ja muut asetukset: $install_dir/.env (vain root)."
+echo "Done. Open http://SERVER-IP:80 (or use HTTP_PORT from .env)."
+echo "Password and other settings: $install_dir/.env (root only)."
 if $cpu_test; then
-    echo "CPU-testitila: kirjautuminen toimii, mutta malliajot ja vaihdot ovat simuloituja."
+    echo "CPU test mode: sign-in works and model runs and switching are simulated."
 fi
-echo "Käytä yksityisverkkoa, SSH-tunnelia tai HTTPS-välityspalvelinta. HTTP ei salaa salasanaa."
+echo "Use a private network, SSH tunnel, or HTTPS reverse proxy. HTTP sends passwords unencrypted."

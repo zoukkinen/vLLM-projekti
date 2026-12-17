@@ -1,81 +1,81 @@
-> Alkuperäinen projektialustus 6.11.2026. Kuvaa lähtötilanteen ennen aloituspaketin toteutusta. Nykyinen käyttöohje on [README.md](../README.md).
+> Original project plan, November 6, 2026. This describes the starting point before the starter kit was built. See [README.md](../README.md) for current instructions.
 
 # vLLM-projekti
 
-Kokeiluympäristö tekoälymallien ajamiseen Ubuntu-palvelimella ja tulosten hyödyntämiseen omalla työasemalla. Ensimmäinen tavoite on **teksti → kuva → teksturoitu 3D-malli → Blender**. Käyttö on tässä vaiheessa testausta, ei kaupallista tuotantoa.
+An environment for experimenting with AI models on an Ubuntu server and using the results on a workstation. The first goal is **text → image → textured 3D model → Blender**. This phase is for testing only.
 
-## Nykytila ja lähtötiedot
+## Initial status
 
-Repositoriossa on projektin suunnitelma ja [avustajien työskentelyohje](../AGENTS.md). Asennuksia, konttimäärityksiä, integraatioita tai laitteistotestejä ei ole vielä toteutettu.
+The repository contains the project plan and [contributor guidelines](../AGENTS.md). Installation, container configuration, integrations, and hardware testing are still pending at this stage.
 
-Asiakkaan ilmoittama tavoitelaitteisto on NVIDIA RTX PRO 6000 Blackwell, 96 GB GPU-muistia. Kokeilu on tarkoitus tehdä UpCloudissa. Palvelimen saatavuus, todellinen GPU-malli, Ubuntu-versio, keskusmuisti ja levytila on vielä varmistettava. Tässä dokumentissa kuvattu arkkitehtuuri on ehdotus.
+The target hardware specified by the client is an NVIDIA RTX PRO 6000 Blackwell with 96 GB of GPU memory. The experiment is planned for UpCloud. Server availability, the actual GPU, Ubuntu version, system RAM, and disk space still need confirmation. This document proposes an architecture.
 
-## Ensimmäinen työnkulku
+## First workflow
 
-1. Kirjoitetaan prompti ComfyUI:ssa ja tuotetaan kuva FLUX-mallilla.
-2. Tarkistetaan kuva ja korjataan sitä ennen seuraavaa vaihetta.
-3. Vapautetaan kuvageneroinnin varaama GPU-muisti.
-4. Tuotetaan kuvasta 3D-malli TRELLIS.2:lla.
-5. Viedään tulos GLB-tiedostoksi, siirretään työasemalle ja avataan Blenderissä.
+1. Write a prompt in ComfyUI and generate an image with FLUX.
+2. Review and refine the image before proceeding.
+3. Free the GPU memory used by image generation.
+4. Use TRELLIS.2 to generate a 3D model from the image.
+5. Export the result as GLB, transfer it to the workstation, and open it in Blender.
 
-Ensimmäinen hyväksymiskriteeri on yksi tekstistä tuotettu, teksturoitu objekti, jonka geometria ja materiaalit näkyvät oikein Blenderissä. Topologia, mittakaava, materiaalien korjaukset ja mahdollinen riggaus arvioidaan erikseen. Tiedoston tuominen Blenderiin ei edellytä Blender-agenttia.
+The first acceptance criterion is a textured object generated from text whose geometry and materials appear correctly in Blender. Assess topology, scale, material corrections, and any rigging separately. Blender can import the file directly.
 
-## Ajoympäristöt ja niiden roolit
+## Runtimes and their roles
 
-| Ympäristö | Tehtävä kokeilussa | Toteutustapaehdotus |
+| Environment | Role in the experiment | Proposed implementation |
 | --- | --- | --- |
-| vLLM | Kielimallien API, promptiavustus ja myöhemmät koodikokeilut | Oma Docker-kontti |
-| vLLM-Omni | Kuvageneroinnin vertailu API:n kautta | Oma Docker-kontti ja sen edellyttämä vLLM-versio |
-| ComfyUI | Kuvagenerointi ja visuaalinen työnkulku | Oma ympäristö |
-| TRELLIS.2 | Kuvasta teksturoitu 3D-malli ja GLB-vienti | Aluksi erillinen ympäristö; ComfyUI-integraatio valitaan testien jälkeen |
-| Blender työasemalla | Tuloksen tarkistus ja jatkotyöstö | GLB-tuonti |
+| vLLM | Language model API, prompt assistance, and later coding experiments | Dedicated Docker container |
+| vLLM-Omni | Compare image generation through an API | Dedicated Docker container with its required vLLM version |
+| ComfyUI | Image generation and visual workflows | Dedicated environment |
+| TRELLIS.2 | Textured 3D model from an image and GLB export | Start with a separate environment and choose a ComfyUI integration after testing |
+| Blender on the workstation | Review and refine the result | Import the GLB |
 
-vLLM:n [virallinen asennusohje](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) kattaa Linuxin GPU-asennuksen ja Dockerin. vLLM-Omnin [asennusohje](https://docs.vllm.ai/projects/vllm-omni/en/latest/getting_started/installation/) määrittelee yhteensopivan riippuvuusympäristön. Versiot lukitaan ennen toteutusta.
+The [vLLM installation guide](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) covers Linux GPU installation and Docker. The [vLLM-Omni installation guide](https://docs.vllm.ai/projects/vllm-omni/en/latest/getting_started/installation/) lists compatible dependencies. Pin versions before implementation.
 
-Omnin [tuettujen mallien luettelossa](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/) ovat FLUX.1-dev ja FLUX.2-dev. Tämä ei vielä varmista tietyn kvantisoinnin tai konttiversion toimivuutta tavoitepalvelimella. Microsoftin [TRELLIS.2-toteutus](https://github.com/microsoft/TRELLIS.2) sisältää kuvasta 3D:ksi -esimerkin ja GLB-viennin; Blackwell-kokoonpanon toimivuus testataan erikseen.
+Omni's [supported model list](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/) includes FLUX.1-dev and FLUX.2-dev. Verify each quantization and container version on the target server. Microsoft's [TRELLIS.2 implementation](https://github.com/microsoft/TRELLIS.2) includes an image-to-3D example and GLB export. Test the Blackwell configuration separately.
 
-AnythingLLM on mahdollinen myöhempi keskustelukäyttöliittymä. Ensimmäinen kuva–3D-ketju voidaan testata ilman kielimallipalvelua.
+AnythingLLM is an option for a future chat UI. The first image-to-3D workflow can be tested independently of a language model service.
 
-## Yhden GPU:n vuorottainen käyttö
+## Sharing one GPU between runtimes
 
-Suunnitelmana on pitää yksi raskas ympäristö kerrallaan GPU:lla. vLLM:n ja vLLM-Omnin vuorottelu tehdään pysäyttämällä edellinen ympäristö ennen seuraavan käynnistystä. Myös ComfyUI ja TRELLIS.2 kuuluvat samaan muistinkäytön hallintaan.
+The plan is to run one memory-intensive environment on the GPU at a time. Stop vLLM before starting vLLM-Omni or vice versa. Apply the same memory management rules to ComfyUI and TRELLIS.2.
 
-- Pysäytä edellinen mallipalvelu ja varmista sen prosessien päättyminen.
-- Tarkista `nvidia-smi`-komennolla prosessit ja jäljelle jäävä muistinkäyttö.
-- Käynnistä seuraava ympäristö, odota mallin latautumista ja tee pieni toimivuustesti.
-- Säilytä mallipainot pysyvällä levyllä; erottele ympäristökohtaiset välimuistit tarvittaessa.
+- Stop the previous model service and confirm its processes have exited.
+- Check running processes and remaining GPU memory usage with `nvidia-smi`.
+- Start the next environment, wait for the model to load, and run a small functional test.
+- Keep model weights on persistent storage, with separate caches where needed.
 
-Selaimen sulkeminen ei pysäytä mallipalvelua. Kontin eristys ei myöskään yksin ratkaise GPU-muistin jakamista. Palvelimen uudelleenkäynnistys ei ole suunniteltu osa normaalia vaihtoa.
+Model services continue running after the browser closes. GPU memory must be managed explicitly across containers. A server reboot is outside the normal switching workflow.
 
-## Malliehdokkaat ja muistibudjetti
+## Candidate models and memory budget
 
-Asiakkaan kielimalliehdokkaat ovat Qwen2.5 Coder 32B FP16, Qwen2.5 72B Instruct FP8 ja DeepSeek R1 Distill 70B FP8. Kuvamalliehdokkaat ovat FLUX.1-dev ja FLUX.2-dev; 3D-vaiheen ehdokas on TRELLIS.2.
+The client's language model candidates are Qwen2.5 Coder 32B FP16, Qwen2.5 72B Instruct FP8, and DeepSeek R1 Distill 70B FP8. The image model candidates are FLUX.1-dev and FLUX.2-dev. The candidate for the 3D stage is TRELLIS.2.
 
-Nämä ovat ehdokkaita, eivät vahvistettuja yhteensopivuuksia. Valinnassa kirjataan tarkka Hugging Face -mallitunniste, revisio, painomuoto, kvantisointi ja ajoympäristön versio. Pelkkä saatavuus Hugging Facessa ei takaa yhteensopivuutta.
+Compatibility is still to be verified for each candidate. Record the exact Hugging Face model ID, revision, weight format, quantization, and runtime version. Availability on Hugging Face alone does not establish compatibility.
 
-Asiakkaan esittämiä muistiarvioita ei käytetä kapasiteettilupauksina. Mitataan koko vaiheen huippukulutus: painot, kielimallin KV-välimuisti, välitulokset ja muu ajonaikainen muisti. Kontekstipituus, resoluutio, rinnakkaisuus ja mahdollinen CPU-offload kirjataan tulosten yhteyteen. Yhden suuren ja usean pienen mallin vertailu tehdään tehtäväkohtaisesti myöhemmin.
+Treat the client's memory estimates as starting points. Measure peak usage across the entire stage, including weights, the language model's KV cache, intermediates, and other runtime allocations. Record context length, resolution, concurrency, and any CPU offloading with the results. Compare one large model with several small models by task later.
 
-## Yhteys työasemalta
+## Connect from a workstation
 
-ComfyUI:n selainliittymää ja mallipalvelujen API:a käytetään ehdotuksen mukaan SSH-tunnelin tai yksityisverkon kautta. Palveluja ei julkaista kokeilussa avoimesti internetiin. Blenderiin siirretään aluksi valmis GLB-tiedosto; Blenderin tekoälyohjaus on myöhempi integraatio.
+The proposal uses an SSH tunnel or private network for the ComfyUI browser interface and model APIs. Keep services off the public internet during the experiment. Initially, transfer the completed GLB to Blender. AI control of Blender is a later integration.
 
-## Eteneminen ja testitulokset
+## Implementation and test plan
 
-1. Varmista palvelimen laitteisto, tallennustila ja Blackwellille sopiva ajuri-/CUDA-/PyTorch-kokonaisuus.
-2. Testaa TRELLIS.2 valmiilla kuvalla aina GLB-vientiin ja Blender-tuontiin asti.
-3. Testaa FLUX erikseen ja tallenna kuva, asetukset, generointiaika sekä GPU-muistin huippukulutus.
-4. Yhdistä vaiheet ComfyUI-työnkuluksi, kun molemmat toimivat erikseen.
-5. Testaa vLLM yhdellä kielimallilla sekä vLLM-Omni erillisenä kuvagenerointivaihtoehtona.
-6. Varmista ympäristöjen vaihto molempiin suuntiin ilman muistia varaavia jäännösprosesseja.
+1. Confirm the server hardware, storage, and a Blackwell-compatible driver, CUDA, and PyTorch stack.
+2. Test TRELLIS.2 with an existing image through GLB export and import into Blender.
+3. Test FLUX independently and record the image, settings, generation time, and peak GPU memory usage.
+4. Combine the two stages in a ComfyUI workflow after both work independently.
+5. Test vLLM with one language model and vLLM-Omni as a separate image generation option.
+6. Verify switching in both directions and check that no residual process is holding GPU memory.
 
-Tallenna tulokset myöhemmin hakemistoon `docs/`: ohjelmisto- ja malliversiot, syötteet, asetukset, ajat, muistinkulutus ja havaitut virheet. Erottele onnistunut käynnistys, onnistunut generointi ja tarkistettu lopputulos. Tarkista valittujen mallien lataus- ja käyttöehdot myös testikäyttöä varten.
+Record software and model versions, inputs, settings, timings, memory usage, and errors in `docs/`. Record successful startup, successful generation, and verified output individually. Check the models' download and usage terms for test use.
 
-## Ennen asennusta ratkaistavat asiat
+## Decisions before installation
 
-- UpCloud-palvelimen tiedot ja hallintayhteys.
-- Ensimmäinen FLUX-versio ja sen tarkka painojulkaisu.
-- TRELLIS.2:n riippuvuuksien ja GLB-viennin toimivuus Blackwellilla.
-- ComfyUI-lisäosan valinta tai erillisen TRELLIS-palvelun liittäminen työnkulkuun.
-- Työaseman käyttöjärjestelmä, Blender-versio ja tiedostonsiirtotapa.
+- UpCloud server details and administrative access.
+- The first FLUX version and its exact weight release.
+- TRELLIS.2 dependencies and GLB export on Blackwell.
+- Choice of ComfyUI extension or integration with a separate TRELLIS service.
+- Workstation OS, Blender version, and file transfer method.
 
-Asennus- ja käynnistyskomennot lisätään vasta, kun ensimmäinen kokoonpano on valittu. Tässä vaiheessa ei ole testattua käyttöönottomenettelyä.
+Installation and startup commands are pending selection of the first configuration. At this stage a tested deployment procedure is still pending.

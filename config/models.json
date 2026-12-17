@@ -1,21 +1,21 @@
 {
   "vllm": [
-    {"id": "qwen-small", "name": "Qwen2.5 1.5B Instruct · ensimmäinen testi", "repo": "Qwen/Qwen2.5-1.5B-Instruct", "revision": "main", "note": "Pieni malli API-yhteyden ja ympäristön vaihdon testaamiseen."},
-    {"id": "qwen-coder", "name": "Qwen2.5 Coder 32B Instruct", "repo": "Qwen/Qwen2.5-Coder-32B-Instruct", "revision": "main", "note": "Suuri koodimalli. vLLM sovittaa pitkän YaRN-kontekstin GPU-muistiin.",
+    {"id": "qwen-small", "name": "Qwen2.5 1.5B Instruct · first test", "repo": "Qwen/Qwen2.5-1.5B-Instruct", "revision": "main", "note": "Small model for testing API access and environment switching."},
+    {"id": "qwen-coder", "name": "Qwen2.5 Coder 32B Instruct", "repo": "Qwen/Qwen2.5-Coder-32B-Instruct", "revision": "main", "note": "Large coding model. vLLM fits the extended YaRN context to available GPU memory.",
       "long_context": {"max_position_embeddings": 131072, "rope_parameters": {
         "rope_type": "yarn", "factor": 4.0, "original_max_position_embeddings": 32768, "rope_theta": 1000000.0
       }}}
   ],
   "omni": [
-    {"id": "flux-schnell", "name": "FLUX.1 schnell", "repo": "black-forest-labs/FLUX.1-schnell", "revision": "main", "note": "Tekstistä kuva. Ensimmäinen Omni-kokeilu."},
-    {"id": "flux-dev", "name": "FLUX.1 dev", "repo": "black-forest-labs/FLUX.1-dev", "revision": "main", "note": "Hyväksy mallin ehdot Hugging Facessa ja aseta HF_TOKEN."},
-    {"id": "flux2-dev", "name": "FLUX.2 dev · raskas kokeilu", "repo": "black-forest-labs/FLUX.2-dev", "revision": "main", "note": "Suuri muistitarve; onnistumista 96 GB:n GPU:lla ei ole varmennettu. Saattaa edellyttää omaa offload-konfiguraatiota."}
+    {"id": "flux-schnell", "name": "FLUX.1 schnell", "repo": "black-forest-labs/FLUX.1-schnell", "revision": "main", "note": "Text-to-image model for trying Omni."},
+    {"id": "flux-dev", "name": "FLUX.1 dev", "repo": "black-forest-labs/FLUX.1-dev", "revision": "main", "note": "Accept the model terms on Hugging Face and set HF_TOKEN."},
+    {"id": "flux2-dev", "name": "FLUX.2 dev · high-memory experiment", "repo": "black-forest-labs/FLUX.2-dev", "revision": "main", "note": "High memory requirements. Operation on a 96 GB GPU has not been verified. May require custom offload settings."}
   ],
   "comfyui": [
-    {"id": "flux-schnell-fp8", "name": "FLUX.1 schnell FP8 · ComfyUI-checkpoint", "note": "Valitse ComfyUI:ssa Load Checkpoint -solmuun flux1-schnell-fp8.safetensors. Mukana ovat enkooderit ja VAE.", "files": [
+    {"id": "flux-schnell-fp8", "name": "FLUX.1 schnell FP8 · ComfyUI checkpoint", "note": "Select flux1-schnell-fp8.safetensors in the Load Checkpoint node in ComfyUI. Includes encoders and a VAE.", "files": [
       {"repo": "Comfy-Org/Flux-1-Schnell", "revision": "main", "file": "flux1-schnell-fp8.safetensors", "target": "checkpoints/flux1-schnell-fp8.safetensors"}
     ]},
-    {"id": "flux-dev-fp8", "name": "FLUX.1 dev FP8 · ComfyUI-checkpoint", "note": "Valitse Load Checkpoint -solmuun flux1-dev-fp8.safetensors. Mallin käyttöehdot koskevat myös tätä versiota.", "files": [
+    {"id": "flux-dev-fp8", "name": "FLUX.1 dev FP8 · ComfyUI checkpoint", "note": "Select flux1-dev-fp8.safetensors in the Load Checkpoint node. The model terms also apply to this version.", "files": [
       {"repo": "Comfy-Org/flux1-dev", "revision": "main", "file": "flux1-dev-fp8.safetensors", "target": "checkpoints/flux1-dev-fp8.safetensors"}
     ]}
   ]

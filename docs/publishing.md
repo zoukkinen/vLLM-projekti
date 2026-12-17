@@ -1,10 +1,10 @@
-# GitHub Releases -julkaisun tekeminen
+# Publish a GitHub release
 
-Julkinen lähdekoodi on [zoukkinen/vLLM-projekti-repositoriossa](https://github.com/zoukkinen/vLLM-projekti). Julkaise lähdekoodin kanssa sama versio, johon asennin osoittaa.
+The source is public in [zoukkinen/vLLM-projekti](https://github.com/zoukkinen/vLLM-projekti). Publish the version referenced by the installer together with the matching source.
 
-## Pakettien muodostus ja julkaisu
+## Package and publish
 
-Suorita julkaistavasta puhtaasta Git-tarkistuksesta sen jälkeen, kun sama commit on GitHubissa:
+Run these commands from a clean Git checkout after pushing the release commit to GitHub:
 
 ```bash
 version=v0.1.0-alpha.7
@@ -20,6 +20,6 @@ gh release create "$version" --repo "$repo" --target "$(git rev-parse HEAD)" \
   dist/install.sh dist/gpu-starter.tar.gz dist/gpu-starter.tar.gz.sha256
 ```
 
-Jos GitHub CLI pyytää kirjautumaan, käytä komentoa `gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web`.
+If GitHub CLI asks you to sign in, run `gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web`.
 
-Tarkista julkaisun jälkeen, että kaikki kolme liitettä ovat ladattavissa, arkiston SHA-256 täsmää ja `bash install.sh --help` näyttää GPU-oletusasennuksen ja valinnan `--from-cpu-test`. Tarkista kohdepalvelimella `/healthz` ja [ensimmäinen GPU-malliajo](validation.md).
+After publication, check that all three assets can be downloaded, that the archive's SHA-256 checksum matches, and that `bash install.sh --help` shows the GPU default and `--from-cpu-test` option. On the target server, check `/healthz` and run the [first GPU model check](validation.md).

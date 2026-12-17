@@ -93,7 +93,7 @@ def test_unowned_container_is_not_stopped_or_removed(manager):
 
 
 def test_second_controller_rejected(manager):
-    with pytest.raises(RuntimeError, match="Toinen hallintaprosessi"):
+    with pytest.raises(RuntimeError, match="Another controller process"):
         Manager(manager.settings, manager.client)
 
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Testaa oikea hallinta selaimessa eristetyllä esikatselupalvelimella."""
+"""Exercise the UI in a real browser against an isolated preview server."""
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import secrets
@@ -31,7 +32,7 @@ def check_flow(browser, base, password):
         expect(page.locator("#login-view")).to_be_visible()
         page.locator("#password").fill("wrong-password")
         page.locator("#login-form button").click()
-        expect(page.locator("#feedback")).to_contain_text("Virheellinen salasana")
+        expect(page.locator("#feedback")).to_contain_text("Incorrect password")
         page.locator("#password").fill(password)
         page.locator("#login-form button").click()
         expect(page.locator("#studio")).to_be_visible()
@@ -47,14 +48,14 @@ def check_flow(browser, base, password):
         page.locator("#model-vllm").select_option("qwen-small")
         page.locator("[data-project=vllm] .start").click()
         expect(page.locator("[data-project=omni] .start")).to_be_disabled()
-        expect(page.locator("#phase")).to_have_text("Käyttövalmis")
+        expect(page.locator("#phase")).to_have_text("Ready")
         expect(page.locator(".card.active")).to_have_count(1)
 
         page.locator("#show-connections").click()
         expect(page.locator("#api-url")).to_have_value(base + "/v1")
         expect(page.get_by_label("Model ID", exact=True)).to_have_value("Qwen/Qwen2.5-1.5B-Instruct")
         page.locator("#copy-model-id").click()
-        expect(page.locator("#model-id-copy-status")).to_have_text("Model ID kopioitu.")
+        expect(page.locator("#model-id-copy-status")).to_have_text("Model ID copied.")
         assert page.evaluate("navigator.clipboard.readText()") == "Qwen/Qwen2.5-1.5B-Instruct"
         expect(page.locator("#example")).to_contain_text("chat/completions")
         vllm_key = page.locator("#api-key").input_value()
@@ -70,19 +71,36 @@ def check_flow(browser, base, password):
 
         page.locator("[data-project=omni] .start").click()
         expect(page.locator("[data-project=omni].active")).to_be_visible()
-        expect(page.locator("[data-project=vllm] .container-state")).to_have_text("Pysäytetty")
+        expect(page.locator("[data-project=vllm] .container-state")).to_have_text("Stopped")
         expect(page.locator(".card.active")).to_have_count(1)
 
         page.locator(".logs summary").click()
         page.locator("#log-project").select_option("omni")
         page.locator("#refresh-logs").click()
-        expect(page.locator("#log-output")).to_contain_text("ESIKATSELU")
+        expect(page.locator("#log-output")).to_contain_text("PREVIEW")
         page.locator(".logs summary").click()
+
+        english_phase = page.locator("#phase").text_content()
+        english_message = page.locator("#status-message").text_content()
+        page.locator("#language").select_option("sv")
+        expect(page.locator("html")).to_have_attribute("lang", "sv")
+        expect(page.locator("[data-project=omni].active")).to_be_visible()
+        expect(page.locator("#studio")).to_be_visible()
+        expect(page.locator("#phase")).not_to_have_text(english_phase)
+        expect(page.locator("#status-message")).not_to_have_text(english_message)
+        swedish_phase = page.locator("#phase").text_content()
+        page.locator("#language").select_option("de")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
+        expect(page.locator("[data-project=omni].active")).to_be_visible()
+        expect(page.locator("#phase")).not_to_have_text(english_phase)
+        expect(page.locator("#phase")).not_to_have_text(swedish_phase)
+        page.locator("#language").select_option("en")
+        expect(page.locator("#phase")).to_have_text(english_phase)
 
         page.locator("#model-vllm").select_option("custom")
         custom.fill("demo/fail")
         page.locator("[data-project=vllm] .start").click()
-        expect(page.locator("#status-error")).to_contain_text("testivirhe")
+        expect(page.locator("#status-error")).to_contain_text("test error")
         expect(page.locator("[data-project=comfyui] .start")).to_be_enabled()
 
         page.locator("[data-project=comfyui] .start").click()
@@ -99,7 +117,7 @@ def check_flow(browser, base, password):
             page.screenshot(path=str(RESULTS / f"width-{width}.png"), full_page=True)
 
         page.locator("#stop").click()
-        expect(page.locator("#phase")).to_have_text("Valmiina kokeiluun")
+        expect(page.locator("#phase")).to_have_text("Idle")
         page.locator("#logout").click()
         expect(page.locator("#login-view")).to_be_visible()
         expect(page.locator("#api-key")).to_have_value("")
@@ -146,9 +164,9 @@ def check_storage_view(browser, base, password):
         page.goto(base)
         page.locator("#password").fill(password)
         page.locator("#login-form button").click()
-        expect(page.locator("#storage-summary")).to_contain_text("6 GiB vapaana")
+        expect(page.locator("#storage-summary")).to_contain_text("6 GiB free")
         page.locator("#storage-details summary").click()
-        expect(page.locator("#stored-models")).to_contain_text("Keskeneräinen")
+        expect(page.locator("#stored-models")).to_contain_text("Partial")
         expect(page.locator("#automatic-eviction")).not_to_be_checked()
         page.locator("#automatic-eviction").check()
         expect(page.locator("#automatic-eviction")).to_be_enabled()
@@ -159,22 +177,18 @@ def check_storage_view(browser, base, password):
         context.close()
 
 
-def main():
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port = listener.getsockname()[1]
+@contextmanager
+def preview_server(port, password, log_name):
     base = f"http://127.0.0.1:{port}"
-    password = secrets.token_urlsafe(24)
     env = dict(os.environ, DEMO_PASSWORD=password)
-    with (RESULTS / "server.log").open("w") as log:
+    with (RESULTS / log_name).open("w") as log:
         server = subprocess.Popen([sys.executable, str(ROOT / "scripts/dev.py"), "--port", str(port)],
                                   cwd=ROOT, env=env, stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 30
             while True:
                 if server.poll() is not None:
-                    raise RuntimeError("Esikatselupalvelin sammui; katso test-results/browser/server.log")
+                    raise RuntimeError(f"The preview server stopped. See {RESULTS / log_name}.")
                 try:
                     with urlopen(base + "/healthz", timeout=1) as response:
                         if response.status == 200:
@@ -182,17 +196,9 @@ def main():
                 except (URLError, TimeoutError):
                     pass
                 if time.monotonic() >= deadline:
-                    raise TimeoutError("Esikatselupalvelin ei käynnistynyt 30 sekunnissa.")
+                    raise TimeoutError("The preview server did not start within 30 seconds.")
                 time.sleep(.1)
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
-                try:
-                    check_flow(browser, base, password)
-                    check_storage_view(browser, base, password)
-                finally:
-                    browser.close()
-            print("Selaintesti läpäisty: kirjautuminen, valinnat, vaihto, virhe, API-ohjeet, loki, levytilanäkymä ja mobiilileveydet.")
-            print(f"Kuvakaappaukset: {RESULTS}")
+            yield base
         finally:
             server.terminate()
             try:
@@ -200,6 +206,40 @@ def main():
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait()
+
+
+def main():
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    password = secrets.token_urlsafe(24)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 375, "height": 844})
+            with preview_server(port, password, "server.log") as base:
+                check_flow(browser, base, password)
+                check_storage_view(browser, base, password)
+                page.goto(base)
+                page.locator("#language").select_option("de")
+                expect(page.locator("html")).to_have_attribute("lang", "de")
+                german_label = page.locator("#login-form label").text_content()
+                page.locator("#password").fill("wrong-password")
+                page.locator("#login-form button").click()
+                expect(page.locator("#feedback")).to_contain_text("Passwort")
+                expect(page.locator("#feedback")).not_to_contain_text("Incorrect password")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            with preview_server(port, password, "server-restarted.log") as base:
+                page.reload()
+                expect(page.locator("#login-view")).to_be_visible()
+                expect(page.locator("html")).to_have_attribute("lang", "de")
+                expect(page.locator("#language")).to_have_value("de")
+                expect(page.locator("#login-form label")).to_have_text(german_label)
+        finally:
+            browser.close()
+    print("Browser checks passed for authentication, switching models, errors, API instructions, logs, storage, language persistence, and mobile layouts.")
+    print(f"Screenshots: {RESULTS}")
 
 
 if __name__ == "__main__":

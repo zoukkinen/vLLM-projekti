@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .messages import Message
 
 PROJECTS = ("vllm", "omni", "comfyui")
 LABEL = "fi.gpu-starter.managed"
@@ -51,13 +52,13 @@ class Settings:
             demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
         )
         if min(len(settings.password), len(settings.api_key), len(settings.session_secret)) < 16:
-            raise ValueError("ADMIN_PASSWORD, API_KEY ja SESSION_SECRET: vähintään 16 merkkiä.")
+            raise ValueError("ADMIN_PASSWORD, API_KEY and SESSION_SECRET must be at least 16 characters long.")
         if not 0.1 <= settings.gpu_memory_utilization <= 0.95:
-            raise ValueError("GPU_MEMORY_UTILIZATION: sallittu väli 0.1–0.95.")
+            raise ValueError("GPU_MEMORY_UTILIZATION must be between 0.1 and 0.95.")
         if settings.start_timeout < 30:
-            raise ValueError("START_TIMEOUT on liian pieni.")
+            raise ValueError("START_TIMEOUT is too small.")
         if isinstance(settings.max_model_len, int) and settings.max_model_len < 128:
-            raise ValueError("MAX_MODEL_LEN: käytä arvoa auto tai vähintään 128 tokenia.")
+            raise ValueError("MAX_MODEL_LEN must be auto or at least 128 tokens.")
         return settings
 
     def key_for(self, project):
@@ -68,19 +69,19 @@ class Settings:
         for secret in (self.password, self.api_key, self.session_secret, self.hf_token,
                        *(self.key_for(p) for p in PROJECTS)):
             if secret:
-                value = value.replace(secret, "[salattu]")
+                value = value.replace(secret, "[redacted]")
         return value
 
 
 def load_catalog(path):
     catalog = json.loads(Path(path).read_text())
     if set(catalog) != set(PROJECTS) or any(not catalog[p] for p in PROJECTS):
-        raise ValueError("Malliluettelossa pitää olla kolme ympäristöä.")
+        raise ValueError("The model catalog must contain three environments.")
     for project, models in catalog.items():
         ids = set()
         for model in models:
             if model["id"] in ids:
-                raise ValueError("Mallin id toistuu.")
+                raise ValueError("Duplicate model ID.")
             ids.add(model["id"])
             if project != "comfyui":
                 validate_repo(model["repo"])
@@ -90,13 +91,13 @@ def load_catalog(path):
                     for key in ("file", "target"):
                         path = Path(file[key])
                         if path.is_absolute() or ".." in path.parts or "\\" in str(path):
-                            raise ValueError("Mallipolun pitää olla suhteellinen.")
+                            raise ValueError("Model paths must be relative.")
     return catalog
 
 
 def validate_repo(repo):
     if not isinstance(repo, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo, re.ASCII):
-        raise ValueError("Anna Hugging Face -malli muodossa organisaatio/malli.")
+        raise ValueError(Message("invalid_repo", "Enter a Hugging Face model as organization/model."))
     if any(part.startswith(("-", ".")) or ".." in part for part in repo.split("/")):
-        raise ValueError("Virheellinen mallitunniste.")
+        raise ValueError(Message("invalid_model_id", "Invalid model ID."))
     return repo
