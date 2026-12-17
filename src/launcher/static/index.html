@@ -36,7 +36,25 @@
         <article class="card" data-project="omni"><div class="card-top"><span class="number">02 / KUVA-API</span><span class="container-state">—</span></div><h2>vLLM-Omni</h2><p class="description">Muuta sanat kuviksi. Kokeile FLUX-malleja sovelluksesi rajapinnasta.</p><label for="model-omni">Kuvamalli</label><select id="model-omni"></select><input class="custom-model" aria-label="Oma Omni-malli" placeholder="organisaatio/malli" hidden><p class="model-note"></p><button class="start">Käynnistä Omni <span aria-hidden="true">↗</span></button></article>
         <article class="card" data-project="comfyui"><div class="card-top"><span class="number">03 / TYÖNKULUT</span><span class="container-state">—</span></div><h2>ComfyUI</h2><p class="description">Rakenna kuvagenerointi vaiheittain. Tarkastele ja jatka työtä selaimessa.</p><label for="model-comfyui">Ladattava mallipaketti</label><select id="model-comfyui"></select><p class="model-note"></p><button class="start">Käynnistä ComfyUI <span aria-hidden="true">↗</span></button><a id="open-comfy" class="open-link" href="/comfy/" target="_blank" rel="noopener" hidden>Avaa ComfyUI ↗</a></article>
       </section>
-      <section class="connection-panel"><div class="section-heading"><div><span class="eyebrow accent">YHDISTÄ SOVELLUKSEESI</span><h2>Osoite, avain ja ensimmäinen pyyntö.</h2></div><button id="show-connections" class="secondary">Näytä yhteystiedot</button></div><div id="connections" hidden><label for="connection-project">Ympäristö</label><select id="connection-project"><option value="vllm">vLLM · keskustelu</option><option value="omni">vLLM-Omni · kuvat</option><option value="comfyui">ComfyUI · työnkulut</option></select><label for="api-url">API-osoite</label><input id="api-url" readonly><label for="api-key">API-avain</label><input id="api-key" readonly><p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet">Kopioi esimerkki</button><p class="muted">Vain käynnissä oleva ympäristö vastaa. Avaimet ovat ympäristökohtaisia. Jaa ne vain luotetuille sovelluksille.</p></div></section>
+      <section class="connection-panel">
+        <div class="section-heading"><div><span class="eyebrow accent">YHDISTÄ SOVELLUKSEESI</span><h2>Osoite, avain ja ensimmäinen pyyntö.</h2></div><button id="show-connections" class="secondary">Näytä yhteystiedot</button></div>
+        <div id="connections" hidden>
+          <label for="connection-project">Ympäristö</label>
+          <select id="connection-project"><option value="vllm">vLLM · keskustelu</option><option value="omni">vLLM-Omni · kuvat</option><option value="comfyui">ComfyUI · työnkulut</option></select>
+          <label for="api-url">API-osoite</label><input id="api-url" readonly>
+          <label for="api-key">API-avain</label><input id="api-key" readonly>
+          <div id="model-id-field" hidden>
+            <label for="model-id">Model ID</label>
+            <div class="connection-field">
+              <input id="model-id" readonly spellcheck="false" placeholder="Käynnistä malli ensin">
+              <button id="copy-model-id" type="button" class="quiet" disabled>Kopioi Model ID</button>
+            </div>
+            <span id="model-id-copy-status" class="muted" role="status"></span>
+          </div>
+          <p id="connection-help"></p><pre id="example"></pre><button id="copy-example" class="quiet">Kopioi esimerkki</button>
+          <p class="muted">Vain käynnissä oleva ympäristö vastaa. Avaimet ovat ympäristökohtaisia. Jaa ne vain luotetuille sovelluksille.</p>
+        </div>
+      </section>
       <details class="logs"><summary>Palveluloki ja vianmääritys</summary><div class="log-controls"><label for="log-project">Ympäristö</label><select id="log-project"><option value="vllm">vLLM</option><option value="omni">vLLM-Omni</option><option value="comfyui">ComfyUI</option></select><button id="refresh-logs" class="quiet">Päivitä loki</button></div><pre id="log-output">Valitse ympäristö ja päivitä loki.</pre></details>
       <p class="muted footnote">Ensimmäinen mallilataus voi kestää pitkään. Mallit säilyvät levyllä ympäristöä vaihdettaessa. Latauksen tai käynnistyksen aikana odota toiminnon valmistumista ennen seuraavaa valintaa.</p>
     </div>

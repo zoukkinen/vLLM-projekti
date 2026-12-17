@@ -145,15 +145,60 @@ test("API examples use the active model, distinct keys, and real line breaks", a
   await until(() => !h.$("#connections").hidden);
   assert.equal(h.$("#api-url").value, "http://localhost:8080/v1");
   assert.equal(h.$("#api-key").value, "test-key-vllm");
+  assert.equal(h.$("#model-id").value, "my/model");
   assert.match(h.$("#example").textContent, /my\/model/);
   assert.ok(h.$("#example").textContent.includes("\\\n"));
   assert.ok(!h.$("#example").textContent.includes("\\n"));
   h.change("#connection-project", "omni");
   assert.equal(h.$("#api-key").value, "test-key-omni");
+  assert.equal(h.$("#model-id").value, "");
+  assert.equal(h.$("#copy-model-id").disabled, true);
   assert.match(h.$("#example").textContent, /images\/generations/);
   h.change("#connection-project", "comfyui");
   assert.equal(h.$("#api-url").value, "http://localhost:8080/comfy/");
+  assert.equal(h.$("#model-id-field").hidden, true);
   assert.match(h.$("#example").textContent, /comfy\/system_stats/);
+});
+
+test("Model ID follows the ready model and can be copied or selected", async (t) => {
+  const h = await harness(); t.after(() => h.dom.window.close()); await h.login();
+  const values = [];
+  h.window.navigator.clipboard = { writeText: async (value) => values.push(value) };
+  h.$("#show-connections").click();
+  await until(() => !h.$("#connections").hidden);
+  const field = h.$("#model-id");
+  const button = h.$("#copy-model-id");
+  const status = h.$("#model-id-copy-status");
+  assert.equal(field.value, "");
+  assert.equal(button.disabled, true);
+  h.state = { ...h.state, phase: "ready", project: "vllm", model: catalog.vllm[0], containers: { vllm: "running" } };
+  await h.tick();
+  button.click();
+  await until(() => status.textContent === "Model ID kopioitu.");
+  assert.deepEqual(values, [catalog.vllm[0].repo]);
+
+  h.state = { ...h.state, phase: "downloading", busy: true, model: { repo: "custom/model" } };
+  await h.tick();
+  assert.equal(field.value, "");
+  assert.equal(button.disabled, true);
+  assert.equal(status.textContent, "");
+  h.state = { ...h.state, phase: "ready", busy: false };
+  await h.tick();
+  assert.equal(field.value, "custom/model");
+  h.window.navigator.clipboard = undefined;
+  h.window.document.execCommand = () => { throw new Error("Copy unavailable"); };
+  button.click();
+  assert.equal(h.window.document.activeElement, field);
+  assert.equal(field.selectionStart, 0);
+  assert.equal(field.selectionEnd, "custom/model".length);
+  await h.tick();
+  assert.match(status.textContent, /Model ID valittu/);
+  assert.equal(field.selectionEnd, "custom/model".length);
+
+  h.$("#logout").click();
+  await until(() => !h.$("#login-view").hidden);
+  assert.equal(field.value, "");
+  assert.equal(status.textContent, "");
 });
 
 test("errors and logs render as text; logout clears connection details and logs", async (t) => {

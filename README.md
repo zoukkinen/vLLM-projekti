@@ -1,6 +1,6 @@
 # GPU Studio — vLLM-projekti
 
-**v0.1.0-alpha.3 — NVIDIA GPU -esijulkaisu.** CPU-esikatselu on testattu Ubuntu-palvelimella. Mallien GPU-ajot odottavat varmennusta.
+**v0.1.0-alpha.4 — NVIDIA GPU -esijulkaisu.** vLLM:n kielimalli ja Omnin sekä ComfyUI:n kuvagenerointi on varmennettu ensimmäisellä Ubuntu GPU -palvelimella.
 
 Ubuntu GPU -palvelimen aloituspaketti, jossa **vLLM, vLLM-Omni ja ComfyUI** ovat yhden hallintanäkymän takana. Käynnistä ympäristö, valitse malli ja ota API käyttöön. Uuden ympäristön käynnistys pysäyttää edellisen.
 
@@ -19,7 +19,7 @@ Tavoitteena on testata tekoälyn mahdollisuuksia ja myöhemmin toteuttaa **tekst
 - Erillinen **Ubuntu Server 22.04, 24.04 tai 26.04 LTS / x86_64** -testipalvelin.
 - NVIDIA-profiilissa GPU ja toimiva, konttien CUDA-versiolle sopiva ajuri. `nvidia-smi` toimii ennen asennusta. Asennin ei asenna GPU-ajuria.
 - Root-/sudo-oikeudet, internetyhteys ja riittävä levytila Docker-imageille, mallipainoille ja latausvälimuistille. Suurilla malleilla varaa satoja gigatavuja; ComfyUI-mallista voi tulla myös erillinen kopio.
-- Mallin edellyttämä GPU- ja keskusmuisti. RTX PRO 6000 Blackwell 96 GB on projektin tavoitelaitteisto; sitä ei ole vielä testattu tällä paketilla.
+- Mallin edellyttämä GPU- ja keskusmuisti. Ensimmäiset GPU-testit ajettiin RTX PRO 6000 Blackwell 96 GB -kortilla.
 
 ## Asennus GitHubista
 
@@ -89,7 +89,7 @@ Esikatselu ei tarvitse Dockeria eikä lataa malleja tai muuta `.env`:iä. Kirjau
 
 ## GitHub Releases -asennin
 
-Lataa [v0.1.0-alpha.3-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.3) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
+Lataa [v0.1.0-alpha.4-julkaisun](https://github.com/zoukkinen/vLLM-projekti/releases/tag/v0.1.0-alpha.4) `install.sh` ja aja `sudo bash install.sh`. Päivitä aiempi CPU-esikatselu komennolla `sudo bash install.sh --from-cpu-test`. Julkaisuasennin lataa lähdepaketin ja tarkistaa sen SHA-256:n.
 
 Ylläpitäjän pakkaus- ja julkaisuohje löytyy [julkaisuohjeesta](docs/publishing.md).
 
@@ -99,7 +99,7 @@ Seuraavat vaiheet koskevat NVIDIA-profiilia. CPU-testissä voit kokeilla hallinn
 
 1. Avaa hallinta ja kirjaudu `.env`:n `ADMIN_PASSWORD`-arvolla.
 2. Valitse vLLM ja pieni **Qwen2.5 1.5B Instruct**. Käynnistä ja odota käyttövalmiutta.
-3. Avaa **Näytä yhteystiedot**. Käytä annettua API-osoitetta ja avainta OpenAI-yhteensopivassa sovelluksessa tai kokeile esimerkkipyyntöä.
+3. Avaa **Näytä yhteystiedot**. Kopioi API-osoite, API-avain ja käynnissä olevan mallin **Model ID** OpenAI-yhteensopivaan sovellukseen, kuten Clineen, tai kokeile esimerkkipyyntöä.
 4. Valitse Omni ja FLUX.1 schnell tai ComfyUI ja sen FLUX.1 schnell FP8 -paketti. Edellinen GPU-ympäristö pysähtyy ennen latausta.
 5. ComfyUI:ssa avaa sopiva FLUX-työnkulku ja valitse ladattu checkpoint sen lataussolmussa. Hallinnan mallivalinta ei muokkaa avointa työnkulkua.
 
@@ -154,8 +154,8 @@ Compose-määrityksen tarkistus: kopioi `.env.example` nimelle `.env` ja aja `do
 
 ## Varmennuksen tila
 
-50 Python-, HTTP-, asennus- ja julkaisutestiä sekä 9 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
+50 Python-, HTTP-, asennus- ja julkaisutestiä sekä 10 DOM-testiä läpäisty. Asennustesteissä simuloidaan Docker-komennot ja tarkistetaan, että päivitys säilyttää asetukset, palauttaa CPU-hallinnan käynnistysvirheestä ja sallii uuden yrityksen. Toistettava Chromium-testi on kuvattu [käyttöliittymän testausohjeessa](docs/ui-testing.md).
 
-CPU-esikatselu toimii ensimmäisellä Ubuntu-palvelimella. GPU-asennus, imagejen rakennus, todellinen malliajo ja ComfyUI-editori odottavat päästä päähän -testiä. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [ensimmäisen GPU-testin tarkistukset](docs/validation.md).
+Ensimmäisellä Ubuntu GPU -palvelimella testattiin vLLM:n Qwen2.5 1.5B Instruct -keskustelupyyntö, vLLM-Omnin FLUX.2 Klein 4B -kuvapyyntö sekä ComfyUI:n FLUX.1 Schnell FP8 -kuvatyönkulku ja WebSocket-välitys. Mallien laitteisto- ja muistivaatimukset riippuvat mallista. Katso [GPU-testin tarkistukset](docs/validation.md).
 
 Toteutuksen lähteet: [Dockerin Ubuntu-asennus](https://docs.docker.com/engine/install/ubuntu/), [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), [vLLM GPU](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) ja [vLLM-Omni Docker](https://docs.vllm.ai/projects/vllm-omni/en/stable/getting_started/installation/gpu/). Alkuperäinen tavoite ja mallikeskustelu ovat [projektialustuksessa](docs/project-plan.md).

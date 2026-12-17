@@ -20,6 +20,7 @@ RESULTS = ROOT / "test-results" / "browser"
 
 def check_flow(browser, base, password):
     context = browser.new_context(viewport={"width": 1440, "height": 1100})
+    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
     page = context.new_page()
     page.set_default_timeout(20000)
     expect.set_options(timeout=20000)
@@ -51,13 +52,20 @@ def check_flow(browser, base, password):
 
         page.locator("#show-connections").click()
         expect(page.locator("#api-url")).to_have_value(base + "/v1")
+        expect(page.get_by_label("Model ID", exact=True)).to_have_value("Qwen/Qwen2.5-1.5B-Instruct")
+        page.locator("#copy-model-id").click()
+        expect(page.locator("#model-id-copy-status")).to_have_text("Model ID kopioitu.")
+        assert page.evaluate("navigator.clipboard.readText()") == "Qwen/Qwen2.5-1.5B-Instruct"
         expect(page.locator("#example")).to_contain_text("chat/completions")
         vllm_key = page.locator("#api-key").input_value()
         page.locator("#connection-project").select_option("omni")
         expect(page.locator("#example")).to_contain_text("images/generations")
+        expect(page.locator("#model-id")).to_have_value("")
+        expect(page.locator("#copy-model-id")).to_be_disabled()
         assert page.locator("#api-key").input_value() != vllm_key
         page.locator("#connection-project").select_option("comfyui")
         expect(page.locator("#example")).to_contain_text("/comfy/system_stats")
+        expect(page.locator("#model-id-field")).to_be_hidden()
         page.locator("#show-connections").click()
 
         page.locator("[data-project=omni] .start").click()

@@ -10,7 +10,7 @@
   ],
   "comfyui": [
     {"id": "flux-schnell-fp8", "name": "FLUX.1 schnell FP8 · ComfyUI-checkpoint", "note": "Valitse ComfyUI:ssa Load Checkpoint -solmuun flux1-schnell-fp8.safetensors. Mukana ovat enkooderit ja VAE.", "files": [
-      {"repo": "Comfy-Org/flux1-dev", "revision": "main", "file": "flux1-schnell-fp8.safetensors", "target": "checkpoints/flux1-schnell-fp8.safetensors"}
+      {"repo": "Comfy-Org/Flux-1-Schnell", "revision": "main", "file": "flux1-schnell-fp8.safetensors", "target": "checkpoints/flux1-schnell-fp8.safetensors"}
     ]},
     {"id": "flux-dev-fp8", "name": "FLUX.1 dev FP8 · ComfyUI-checkpoint", "note": "Valitse Load Checkpoint -solmuun flux1-dev-fp8.safetensors. Mallin käyttöehdot koskevat myös tätä versiota.", "files": [
       {"repo": "Comfy-Org/flux1-dev", "revision": "main", "file": "flux1-dev-fp8.safetensors", "target": "checkpoints/flux1-dev-fp8.safetensors"}

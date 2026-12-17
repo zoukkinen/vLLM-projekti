@@ -37,6 +37,9 @@ function showLogin() {
   $("#connections").hidden = true;
   $("#api-key").value = "";
   $("#api-url").value = "";
+  $("#model-id").value = "";
+  $("#copy-model-id").disabled = true;
+  $("#model-id-copy-status").textContent = "";
   $("#example").textContent = "";
   $("#log-output").textContent = "Valitse ympäristö ja päivitä loki.";
   $("#status-error").textContent = "";
@@ -177,13 +180,20 @@ function updateConnection() {
   const base = location.origin + info.path;
   $("#api-url").value = base;
   $("#api-key").value = info.key;
-  const repo = lastStatus?.project === project && lastStatus.model?.repo
-    ? lastStatus.model.repo : catalog[project][0].repo;
+  const activeModel = lastStatus?.project === project ? lastStatus.model?.repo : "";
+  const modelId = lastStatus?.phase === "ready" && !lastStatus.busy ? activeModel || "" : "";
+  $("#model-id-field").hidden = project === "comfyui";
+  if ($("#model-id").value !== modelId) {
+    $("#model-id").value = modelId;
+    $("#model-id-copy-status").textContent = "";
+  }
+  $("#copy-model-id").disabled = !modelId;
+  const repo = activeModel || catalog[project][0]?.repo;
   let endpoint, payload;
   if (project === "vllm") {
     endpoint = base + "/chat/completions";
     payload = { model: repo, messages: [{ role: "user", content: "Hei! Kirjoita lyhyt tervehdys." }], max_tokens: 100 };
-    $("#connection-help").textContent = "Valitse sovelluksessa OpenAI-yhteensopiva palvelu, anna yllä oleva osoite ja avain sekä käynnissä olevan mallin Hugging Face -tunniste.";
+    $("#connection-help").textContent = "Valitse esimerkiksi Clinessa OpenAI-yhteensopiva palvelu ja täytä yllä olevat API-osoite, API-avain ja Model ID.";
   } else if (project === "omni") {
     endpoint = base + "/images/generations";
     payload = { model: repo, prompt: "A small wooden cabin in a Finnish forest", size: "1024x1024", n: 1, response_format: "b64_json" };
@@ -211,6 +221,27 @@ $("#show-connections").addEventListener("click", async () => {
   } catch (error) { feedback(error.message); }
 });
 $("#connection-project").addEventListener("change", updateConnection);
+$("#copy-model-id").addEventListener("click", async () => {
+  const field = $("#model-id");
+  const value = field.value;
+  const session = csrf;
+  if (!value) return;
+  const status = $("#model-id-copy-status");
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    if (csrf !== session || field.value !== value) return;
+    field.focus();
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand?.("copy"); } catch { /* Leave the value selected. */ }
+    if (!copied) {
+      status.textContent = "Model ID valittu. Kopioi Ctrl+C / Cmd+C.";
+      return;
+    }
+  }
+  if (csrf === session && field.value === value) status.textContent = "Model ID kopioitu.";
+});
 $("#copy-example").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#example").textContent); }
   catch {

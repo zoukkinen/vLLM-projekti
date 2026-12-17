@@ -22,7 +22,7 @@ Rajoitetun repositorion käyttö edellyttää, että hyväksyt ehdot mallin Hugg
 
 ## ComfyUI
 
-Ensimmäiset paketit lataavat Comfy-Org:n [FLUX.1 FP8 -checkpointit](https://huggingface.co/Comfy-Org/flux1-dev). Painot asennetaan `models/checkpoints`-hakemistoon. Valitse vastaava tiedosto ComfyUI:n `Load Checkpoint` -solmussa ja käytä sille sopivaa FLUX-työnkulkua. Hallinnan valinta valmistelee tiedoston; se ei muokkaa avoinna olevaa työnkulkua.
+Paketit lataavat Comfy-Org:n FP8-checkpointit [Schnell-repositoriosta](https://huggingface.co/Comfy-Org/Flux-1-Schnell) ja [Dev-repositoriosta](https://huggingface.co/Comfy-Org/Flux-1-Dev). Painot asennetaan `models/checkpoints`-hakemistoon. Valitse vastaava tiedosto ComfyUI:n `Load Checkpoint` -solmussa ja käytä sille sopivaa FLUX-työnkulkua. Hallinnan valinta valmistelee tiedoston; se ei muokkaa avoinna olevaa työnkulkua.
 
 Uuden paketin esimerkki:
 
