@@ -1,10 +1,10 @@
-# Paikallinen käyttöliittymätesti
+# Test the dashboard locally
 
-## Esikatselun käynnistys
+## Start the preview
 
-Esikatselu käyttää oikeaa kirjautumista ja hallinnan HTTP-rajapintoja. Kolme mallipalvelua ovat muistissa simuloituja: Dockeria, NVIDIA-ajuria tai Hugging Face -tunnusta ei tarvita, eikä mallipainoja ladata. Olemassa olevaa `.env`-tiedostoa ei lueta tai muuteta.
+The preview uses real login and dashboard HTTP APIs. It simulates all three model services in memory, so no Docker, NVIDIA driver, Hugging Face credentials, or model weights are required. The preview leaves any existing `.env` untouched and does not read it.
 
-Projektin juuressa:
+Run these commands from the repository root:
 
 ```bash
 python3 -m venv .venv
@@ -12,26 +12,26 @@ python3 -m venv .venv
 .venv/bin/python scripts/dev.py
 ```
 
-Jos virtuaaliympäristö on jo asennettu, viimeinen komento riittää. Avaa **http://127.0.0.1:8080** ja käytä terminaalissa näkyvää esikatselusalasanaa. Lopeta `Ctrl+C`:llä. Portin voi vaihtaa: `scripts/dev.py --port 8081`.
+If you already installed the virtual environment, run only the last command. Open **http://127.0.0.1:8080** and use the preview password printed in the terminal. Stop with `Ctrl+C`. To change the port, run `scripts/dev.py --port 8081`.
 
-Palvelu kuuntelee vain osoitteessa `127.0.0.1`. Jokainen käynnistys saa uuden salasanan ja testikäyttöön tarkoitetut avaimet; tilatiedot ovat väliaikaisessa hakemistossa. Voit asettaa oman vähintään 16 merkin esikatselusalasanan ympäristömuuttujalla `DEMO_PASSWORD`. Tämä ei ole tuotantoympäristön `ADMIN_PASSWORD`.
+The service listens only on `127.0.0.1`. Every startup generates a new password and test API keys unless you set `DEMO_PASSWORD` to a custom preview password of at least 16 characters. The preview keeps server state in a temporary directory. The production dashboard uses `ADMIN_PASSWORD`.
 
-## Mitä esikatselussa kokeillaan?
+## What to check in the preview
 
-1. Syötä väärä salasana ja sitten oikea. Tarkista uloskirjautuminen ja sivun päivitys.
-2. Tarkista kaikkien kolmen ympäristön mallivalinnat sekä oman Hugging Face -tunnisteen kenttä. Tyhjä oma malli ei saa käynnistää toimintoa.
-3. Käynnistä malli ja tarkista latauksen, käynnistyksen ja käyttövalmiuden tilat. Käynnistyksen aikana muut käynnistys- ja pysäytyspainikkeet ovat pois käytöstä.
-4. Vaihda ympäristöä. Vain yksi kortti saa näkyä käynnissä olevana.
-5. Näytä kunkin ympäristön API-osoite, eri avain ja esimerkkipyyntö. Esikatselun avaimet eivät anna oikeita mallivastauksia; API palauttaa 501:n.
-6. Avaa ja päivitä palveluloki. Uloskirjautumisen pitää tyhjentää yhteystiedot ja loki.
-7. Valitse vLLM:n omaksi malliksi `demo/fail`. Simuloitu latausvirhe näkyy käyttöliittymässä, ja sen jälkeen voi käynnistää toisen mallin.
-8. Tarkista työpöytä sekä leveydet 375, 390 ja 768 pikseliä: tekstit, painikkeet, fokus, vieritys ja sivuttaisen ylivuodon puuttuminen.
+1. Try an incorrect password, then a valid one. Check logout and reload. Switch among English, Swedish, German, and Finnish and check that the choice persists after reload, logout, and a server restart on the same origin. English is the default when no preference has been saved.
+2. Check the model choices for all three environments and the custom Hugging Face ID field. An empty custom model should prevent startup.
+3. Start a model and verify download, startup, and readiness states. Other start and stop buttons are disabled in the meantime.
+4. Switch environments. Only one card should show a running environment.
+5. Reveal the API URL, separate key, and example request for each environment. In preview mode the model API returns HTTP 501.
+6. Open and refresh the service log. Logout must clear the connection details and log.
+7. Select `demo/fail` as a custom vLLM model. Verify the simulated download error in the dashboard and then start another model.
+8. Check the desktop layout and widths of 375, 390, and 768 pixels. Review text, buttons, focus, scrolling, and horizontal overflow.
 
-ComfyUI-editori ei käynnisty esikatselussa. Hallinta näyttää tämän selvästi; varsinainen `/comfy/`-välitys testataan GPU-palvelimella erikseen.
+The dashboard indicates that the ComfyUI editor is unavailable in preview mode. Test the actual `/comfy/` proxy separately on the GPU server.
 
-## Automaattiset testit
+## Automated tests
 
-Python-/HTTP-testit ja selaimen DOM-toiminnot (Node.js 22.8+):
+Install Node.js 22.8 or newer for DOM tests. Run Python, HTTP, and DOM tests with:
 
 ```bash
 .venv/bin/python -m pytest -q
@@ -39,9 +39,11 @@ npm ci
 npm run test:ui
 ```
 
-DOM-testit käyttävät jsdomia. Ne suorittavat oikean `app.js`-tiedoston ja testaavat tapahtumakäsittelijät, tilat, mallivalinnat, virheet, yhteystiedot ja uloskirjautumisen. Verkkovastaukset simuloidaan. Ne eivät mittaa CSS-asettelua tai korvaa oikeaa selainta.
+The DOM tests use jsdom to run `app.js` with `i18n.js` and mocked network responses. They verify event handlers, state, model selection, errors, connection details, logout, and translation coverage. Use the Chromium test to check CSS layout and actual browser behavior.
 
-Oikea Chromium-testi käynnistää oman esikatselupalvelimen satunnaiseen paikalliseen porttiin, käyttää oikeita hallinnan HTTP-vastauksia ja pysäyttää palvelimen lopuksi:
+Use English `snake_case` keys in `i18n.js`, such as `show_connections`. Keep translation values in English, Swedish, German, and Finnish order. For model-specific keys, replace hyphens in the catalog ID with underscores, as in `note_qwen_small`.
+
+The Chromium test starts its own preview server on a random local port, uses real dashboard HTTP responses, and restarts the server on the same origin to verify that the language preference survives:
 
 ```bash
 .venv/bin/pip install -r requirements-browser.txt
@@ -49,20 +51,20 @@ Oikea Chromium-testi käynnistää oman esikatselupalvelimen satunnaiseen paikal
 .venv/bin/python scripts/check_browser.py
 ```
 
-Kuvakaappaukset ja palvelinloki tallentuvat hakemistoon `test-results/browser/`, joka on Gitin ulkopuolella. Linuxissa selain voi tarvita järjestelmäkirjastoja; Ubuntu-CI asentaa ne Playwrightin `--with-deps`-valinnalla. Käytä Bluefinissä sen omia paketointi- ja kehitysympäristökäytäntöjä. GitHub Actionsissa on erillinen selaintestityö.
+Screenshots and server logs go to `test-results/browser/`, which is excluded from Git. On Linux, Chromium may require system libraries. The Ubuntu workflow installs them with Playwright's `--with-deps` flag. On Bluefin, follow that distribution's packaging and development environment practices. GitHub Actions has a separate browser test job.
 
-## Varmennus 9.11.2026
+## Verification on November 9, 2026
 
-- 36 Python-/HTTP-testiä ja 9 DOM-testiä läpäisty.
-- Korjattu käynnistyspainikkeiden palautuminen verkkovirheestä, keskeneräisen pyynnön aikainen painikkeiden lukitus, tyhjän oman mallin tarkistus sekä tietojen tyhjentyminen uloskirjautuessa.
-- Myöhässä saapuva yhteystietovastaus ei saa palauttaa API-avaimia uloskirjautumisen jälkeen; tämä katetaan regressiotestillä.
-- Chromiumin käynnistys estyi istunnon sandboxissa virheeseen `Operation not permitted`. Myös paikallisen TCP-socketin luonti estyi `PermissionError: [Errno 1]` -virheeseen. Esikatselu ei siksi jäänyt tässä istunnossa käyntiin.
-- Oikean selaimen testi, kuvakaappaukset, mobiiliasettelu ja GitHub Actions -ajo ovat edelleen varmistamatta. Selaintesti on toteutettu toistettavaksi tavallisessa paikallisessa ympäristössä tai CI:ssä.
+- 36 Python and HTTP tests and 9 DOM tests passed.
+- Fixed start buttons staying disabled after a network error, button locking while a request is pending, validation of empty custom model input, and clearing information on logout.
+- Added a regression test to prevent a delayed connection response from restoring API keys after logout.
+- The sandbox blocked Chromium with `Operation not permitted` and prevented local TCP socket creation with `PermissionError: [Errno 1]`. The preview could not remain running in that session.
+- The real browser run, screenshots, mobile layout, and GitHub Actions run were pending at the time. The browser test can be repeated locally or in CI.
 
-Python-testiajossa tarvittiin aiemman varmennuksen tapaan repositorion ulkopuolinen ajuri, joka rajaa sandboxin selector-odotuksen. Sovellus ja testien odotukset pysyivät normaaleina.
+As in the previous verification, the Python run used an external test driver to limit selector waits in the sandbox. The application and test expectations stayed the same.
 
-## Kirjautumisrajan korjaus 9.11.2026
+## Login rate limit fix on November 9, 2026
 
-Onnistunut kirjautuminen nollaa aiemmat virheelliset yritykset, rinnakkaiset yritykset lasketaan lukon suojassa ja selain lähettää vain yhden kirjautumispyynnön kerrallaan. Kahdeksan virheellistä yritystä samasta osoitteesta rajataan edelleen; vastaus sisältää todellisen odotusajan ja `Retry-After`-otsakkeen. Lukituksen aikaiset pyynnöt eivät pidennä odotusaikaa.
+A successful login resets failed attempts. Concurrent attempts are counted under a lock, and the browser sends only one login request at a time. Eight failed attempts from the same address still trigger the limit. The response includes the remaining wait and a `Retry-After` header. Requests during the lockout do not extend it.
 
-Käynnissä olevan paikallisen hallinnan kirjautuminen osoitteessa `http://127.0.0.1:8080` tarkistettiin erikseen: konfiguroidulla salasanalla tuli HTTP 200 ja kelvollinen kirjautumisvastaus. Salasanaa tai istuntotunnuksia ei tallennettu dokumentaatioon. Lähdekoodimuutokset tarvitsevat palveluprosessin uudelleenkäynnistyksen; Docker-asennuksessa myös hallintaimagen uudelleenrakennuksen.
+A separate check against the local dashboard at `http://127.0.0.1:8080` returned HTTP 200 and a valid login response with the configured password. The password and session credentials were omitted from the documentation. Restart the service process after updating the source. Docker deployments also require rebuilding the dashboard image.

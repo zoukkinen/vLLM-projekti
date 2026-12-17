@@ -4,40 +4,40 @@ umask 077
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
     cat <<'EOF'
-Käyttö: bash scripts/publish.sh OWNER/REPO [v0.1.0-alpha.1]
+Usage: bash scripts/publish.sh OWNER/REPO [v0.1.0-alpha.1]
 
-Luo uuden julkisen GitHub-repositorion omalle kirjautuneelle tilille, vie
-tarkistetun lähdepaketin main-haaraan ja julkaisee esijulkaisun asennustiedostoineen.
-Git-työ tehdään tilapäishakemistossa; projektin olemassa olevaan .git:iin ei kirjoiteta.
-Edellyttää GitHub CLI -kirjautumista: gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web
+Creates a new public GitHub repository under the signed-in account, pushes
+the verified source package to main, and publishes a prerelease with installer files.
+Git operations run in a temporary directory, leaving the project's existing .git untouched.
+Requires GitHub CLI authentication: gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web
 EOF
     exit 0
 fi
 
 [[ $# -ge 1 && $# -le 2 && $1 =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || {
-    echo "Käyttö: bash scripts/publish.sh OWNER/REPO [v0.1.0-alpha.1]" >&2; exit 1;
+    echo "Usage: bash scripts/publish.sh OWNER/REPO [v0.1.0-alpha.1]" >&2; exit 1;
 }
 repository=$1
 version=${2:-v0.1.0-alpha.1}
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]] || {
-    echo "Tämä julkaisupolku on alpha-esijulkaisulle (v0.1.0-alpha.1)." >&2; exit 1;
+    echo "This script publishes alpha prereleases such as v0.1.0-alpha.1." >&2; exit 1;
 }
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 project_dir=$PWD
 for dependency in gh git python3 tar sha256sum; do
-    command -v "$dependency" >/dev/null || { echo "Puuttuva ohjelma: $dependency" >&2; exit 1; }
+    command -v "$dependency" >/dev/null || { echo "Missing command: $dependency" >&2; exit 1; }
 done
 if ! gh auth status --hostname github.com >/dev/null 2>&1; then
-    echo "GitHub CLI -kirjautuminen puuttuu. Suorita gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web" >&2
+    echo "GitHub CLI is not authenticated. Run gh auth login --hostname github.com --git-protocol https --scopes repo,workflow --web" >&2
     exit 1
 fi
 account=$(gh api user --jq '.login')
 account_id=$(gh api user --jq '.id')
 [[ ${repository%%/*} == "$account" ]] || {
-    echo "Kohteen omistaja ei vastaa kirjautunutta henkilökohtaista GitHub-tiliä." >&2; exit 1;
+    echo "The destination owner does not match the signed-in personal GitHub account." >&2; exit 1;
 }
 if gh repo view "$repository" >/dev/null 2>&1; then
-    echo "Repositorio on jo olemassa. Keskeytetään, jotta aiempaa sisältöä ei ylikirjoiteta." >&2
+    echo "The repository already exists. Aborting to protect its contents." >&2
     exit 1
 fi
 

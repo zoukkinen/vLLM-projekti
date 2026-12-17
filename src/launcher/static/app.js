@@ -12,23 +12,57 @@ let storageData = null;
 let storagePending = false;
 let storageRefreshed = 0;
 
-function feedback(message) {
-  $("#feedback").textContent = message;
+const dynamicText = new Map();
+
+function setText(element, render) {
+  dynamicText.set(element, render);
+  element.textContent = render();
+}
+
+function clearText(element) {
+  dynamicText.delete(element);
+  element.textContent = "";
+}
+
+class InterfaceError extends Error {
+  constructor(key, params, fallback) {
+    super(fallback);
+    this.key = key;
+    this.params = params;
+  }
+
+  localizedMessage() {
+    return translate(this.key, this.params, this.message);
+  }
+}
+
+function errorText(error) {
+  return error instanceof InterfaceError ? error.localizedMessage() : translate("request_failed");
+}
+
+function feedback(render) {
+  setText($("#feedback"), render);
   $("#feedback").hidden = false;
   clearTimeout(feedback.timer);
   feedback.timer = setTimeout(() => { $("#feedback").hidden = true; }, 9000);
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    ...options,
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, ...options.headers },
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      ...options,
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, ...options.headers },
+    });
+  } catch {
+    throw new InterfaceError("network_error");
+  }
   let data;
-  try { data = await response.json(); } catch { throw new Error("Palvelin palautti virheellisen vastauksen."); }
+  try { data = await response.json(); } catch { throw new InterfaceError("invalid_response"); }
   if (!response.ok) {
     if (response.status === 401 && path !== "/api/login") showLogin();
-    throw new Error(typeof data.detail === "string" ? data.detail : "Pyyntö epäonnistui.");
+    throw new InterfaceError(data.error_key || (typeof data.detail === "string" ? null : "request_failed"),
+      data.error_params, typeof data.detail === "string" ? data.detail : undefined);
   }
   return data;
 }
@@ -39,6 +73,7 @@ function showLogin() {
   lastStatus = null;
   storageData = null;
   storageRefreshed = 0;
+  dynamicText.clear();
   $("#storage-panel").hidden = true;
   $("#storage-details").open = false;
   $("#stored-models").replaceChildren();
@@ -50,13 +85,14 @@ function showLogin() {
   $("#api-url").value = "";
   $("#model-id").value = "";
   $("#copy-model-id").disabled = true;
-  $("#model-id-copy-status").textContent = "";
+  clearText($("#model-id-copy-status"));
   $("#model-context").hidden = true;
   $("#model-context").textContent = "";
   $("#example").textContent = "";
-  $("#log-output").textContent = "Valitse ympäristö ja päivitä loki.";
+  $("#log-output").dataset.i18n = "log_prompt";
+  $("#log-output").textContent = translate("log_prompt");
   $("#status-error").textContent = "";
-  $("#show-connections").textContent = "Näytä yhteystiedot";
+  $("#show-connections").textContent = translate("show_connections");
   $("#feedback").hidden = true;
   document.querySelectorAll(".custom-model").forEach((input) => { input.value = ""; });
   $("#studio").hidden = true;
@@ -76,8 +112,8 @@ async function showStudio() {
     const project = card.dataset.project;
     const select = card.querySelector("select");
     select.replaceChildren();
-    catalog[project].forEach((model) => select.add(new Option(model.name, model.id)));
-    if (project !== "comfyui") select.add(new Option("Oma Hugging Face -malli…", "custom"));
+    catalog[project].forEach((model) => select.add(new Option(modelName(model), model.id)));
+    if (project !== "comfyui") select.add(new Option(translate("custom_model"), "custom"));
     updateNote(card);
   });
   $("#login-view").hidden = true;
@@ -95,14 +131,39 @@ function updateNote(card) {
     custom.hidden = id !== "custom";
     custom.required = id === "custom";
   }
+  const model = catalog[project]?.find((item) => item.id === id);
   card.querySelector(".model-note").textContent = id === "custom"
-    ? "Vain tämän ympäristön tukema safetensors-julkaisu. Yhteensopivuutta tai muistinkulutusta ei tarkisteta etukäteen."
-    : catalog[project].find((model) => model.id === id)?.note || "";
+    ? translate("custom_note")
+    : localizedModelField(model, "note");
 }
 
-const phaseNames = { idle: "Valmiina kokeiluun", checking: "Tarkistetaan levytilaa", stopping: "Pysäytetään", downloading: "Ladataan", starting: "Käynnistetään", ready: "Käyttövalmis", error: "Tarkista tilanne" };
+function localizedModelField(model, field) {
+  const fallback = model?.[field] || "";
+  if (!model?.id || language === "en") return fallback;
+  const category = field === "name" ? "model" : field;
+  const modelKey = model.id.replaceAll("-", "_");
+  return translate(category + "_" + modelKey, {}, fallback);
+}
+
+function modelName(model) { return localizedModelField(model, "name"); }
+
 const names = { vllm: "vLLM", omni: "vLLM-Omni", comfyui: "ComfyUI" };
-const containerNames = { running: "Käynnissä", exited: "Pysäytetty", created: "Valmis käynnistettäväksi", missing: "Luodaan käynnistettäessä", paused: "Tauolla", restarting: "Käynnistyy uudelleen" };
+
+function renderStatus(status) {
+  $("#phase").textContent = translate("phase_" + status.phase, {}, status.phase);
+  $("#status-title").textContent = status.project
+    ? `${names[status.project]} · ${modelName(status.model)}` : translate("waiting_for_model");
+  $("#status-message").textContent = translate(status.message_key, status.message_params, status.message || "");
+  $("#status-error").hidden = !status.error;
+  $("#status-error").textContent = translate(status.error_key, status.error_params, status.error || "");
+  $("#open-comfy").hidden = demoMode || status.project !== "comfyui" || status.phase !== "ready";
+  $("#comfy-demo-note").hidden = !demoMode || status.project !== "comfyui" || status.phase !== "ready";
+  document.querySelectorAll(".card").forEach((card) => {
+    card.classList.toggle("active", status.project === card.dataset.project && status.phase === "ready");
+    const state = status.containers[card.dataset.project] || "unknown";
+    card.querySelector(".container-state").textContent = translate("container_" + state, {}, state);
+  });
+}
 
 function renderControls() {
   const busy = actionPending || lastStatus?.busy === true;
@@ -120,23 +181,11 @@ async function refreshStatus() {
     if (!csrf) return;
     const finished = lastStatus?.busy && !status.busy;
     lastStatus = status;
-    $("#phase").textContent = phaseNames[status.phase] || status.phase;
-    $("#status-title").textContent = status.project
-      ? `${names[status.project]} · ${status.model?.name || ""}` : "GPU odottaa seuraavaa ideaa";
-    $("#status-message").textContent = status.message;
-    $("#status-error").hidden = !status.error;
-    $("#status-error").textContent = status.error || "";
-    $("#open-comfy").hidden = demoMode || status.project !== "comfyui" || status.phase !== "ready";
-    $("#comfy-demo-note").hidden = !demoMode || status.project !== "comfyui" || status.phase !== "ready";
-    document.querySelectorAll(".card").forEach((card) => {
-      card.classList.toggle("active", status.project === card.dataset.project && status.phase === "ready");
-      const state = status.containers[card.dataset.project] || "unknown";
-      card.querySelector(".container-state").textContent = containerNames[state] || state;
-    });
+    renderStatus(status);
     renderControls();
     if (connections) updateConnection();
     if (!demoMode && (finished || Date.now() - storageRefreshed >= 30000)) refreshStorage();
-  } catch (error) { feedback(error.message); }
+  } catch (error) { feedback(() => errorText(error)); }
   finally { polling = false; }
 }
 
@@ -151,13 +200,13 @@ $("#login-form").addEventListener("submit", async (event) => {
     csrf = result.csrf;
     $("#password").value = "";
     await showStudio();
-  } catch (error) { feedback(error.message); }
+  } catch (error) { feedback(() => errorText(error)); }
   finally { loginPending = false; button.disabled = false; }
 });
 
 $("#logout").addEventListener("click", async () => {
   try { await api("/api/logout", { method: "POST" }); showLogin(); }
-  catch (error) { feedback(error.message); }
+  catch (error) { feedback(() => errorText(error)); }
 });
 
 function selectedModel(card) {
@@ -179,13 +228,13 @@ document.querySelectorAll(".card").forEach((card) => {
   const estimateButton = document.createElement("button");
   estimateButton.type = "button";
   estimateButton.className = "quiet estimate-button";
-  estimateButton.textContent = "Arvioi lataustila";
+  estimateButton.dataset.i18n = "estimate";
   card.querySelector(".model-note").after(estimateButton, estimate);
   let generation = 0;
   function clearEstimate() {
     generation++;
     estimate.hidden = true;
-    estimate.textContent = "";
+    clearText(estimate);
   }
   card.querySelector("select").addEventListener("change", () => { updateNote(card); clearEstimate(); });
   card.querySelector(".custom-model")?.addEventListener("input", clearEstimate);
@@ -195,16 +244,21 @@ document.querySelectorAll(".card").forEach((card) => {
     const session = csrf;
     const request = ++generation;
     estimate.hidden = false;
-    estimate.textContent = "Tarkistetaan tiedostokokoja…";
+    setText(estimate, () => translate("checking_files"));
     try {
       const result = await api("/api/storage/estimate", { method: "POST", body: JSON.stringify(body) });
       if (session !== csrf || request !== generation) return;
-      const copy = result.copy_bytes ? ` · ComfyUI-kopio ${formatSize(result.copy_bytes)}` : "";
-      const space = result.shortage_bytes ? ` Tilaa puuttuu ${formatSize(result.shortage_bytes)}.` : " Levytila riittää.";
-      const candidates = result.candidates.length ? ` Tilan voisi vapauttaa poistamalla ${result.candidates.join(", ")}.` : "";
-      estimate.textContent = `Ladattavaa ${formatSize(result.download_bytes)}${copy}.${space}${candidates}`;
+      setText(estimate, () => {
+        const parts = [translate("estimate_download", { size: formatSize(result.download_bytes) })];
+        if (result.copy_bytes) parts.push(translate("estimated_copy", { size: formatSize(result.copy_bytes) }));
+        const space = result.shortage_bytes
+          ? translate("estimated_shortage", { size: formatSize(result.shortage_bytes) }) : translate("estimated_enough");
+        const candidates = result.candidates.length
+          ? translate("estimated_candidates", { models: formatList(result.candidates) }) : "";
+        return [parts.join(" · ") + ".", space, candidates].filter(Boolean).join(" ");
+      });
     } catch (error) {
-      if (session === csrf && request === generation) estimate.textContent = error.message;
+      if (session === csrf && request === generation) setText(estimate, () => errorText(error));
     }
   });
   card.querySelector(".start").addEventListener("click", async () => {
@@ -217,7 +271,7 @@ document.querySelectorAll(".card").forEach((card) => {
       await api("/api/start", { method: "POST", body: JSON.stringify(body) });
       await refreshStatus();
     }
-    catch (error) { feedback(error.message); }
+    catch (error) { feedback(() => errorText(error)); }
     finally { actionPending = false; renderControls(); }
   });
 });
@@ -225,7 +279,11 @@ document.querySelectorAll(".card").forEach((card) => {
 function formatSize(bytes) {
   const gib = bytes >= 1024 ** 3;
   const value = bytes / (gib ? 1024 ** 3 : 1024 ** 2);
-  return `${value.toLocaleString("fi-FI", { maximumFractionDigits: 1 })} ${gib ? "GiB" : "MiB"}`;
+  return `${value.toLocaleString(language, { maximumFractionDigits: 1 })} ${gib ? "GiB" : "MiB"}`;
+}
+
+function formatList(items) {
+  return new Intl.ListFormat(language).format(items);
 }
 
 function renderStorage(data) {
@@ -234,36 +292,40 @@ function renderStorage(data) {
     return;
   }
   storageData = data;
-  $("#storage-summary").textContent = data.volumes.map((disk) =>
-    `${disk.labels.join(" ja ")}: ${formatSize(disk.free)} vapaana / ${formatSize(disk.total)} · mallit ${formatSize(disk.models)}`
-  ).join(" | ");
+  $("#storage-summary").textContent = data.volumes.map((disk) => translate("disk_summary", {
+    labels: formatList(disk.labels), free: formatSize(disk.free), total: formatSize(disk.total), models: formatSize(disk.models),
+  })).join(" | ");
   $("#automatic-eviction").checked = data.automatic;
-  const statusNames = { active: "Käytössä", ready: "Valmis", partial: "Keskeneräinen", unknown: "Tila tarkistamatta" };
   const rows = data.models.map((model) => {
     const row = document.createElement("li");
     const name = document.createElement("strong");
     name.textContent = model.repo;
     const info = document.createElement("p");
-    const lastUsed = model.last_used ? ` · Käytetty ${new Date(model.last_used * 1000).toLocaleString("fi-FI")}` : "";
-    const comfy = model.comfy_bytes ? ` · ComfyUI ${formatSize(model.comfy_bytes)}` : "";
-    const protectedLabel = model.protected && model.status !== "active" ? " · Suojattu" : "";
-    info.textContent = `${statusNames[model.status]}${protectedLabel} · Välimuisti ${formatSize(model.hf_bytes)}${comfy}${lastUsed}`;
+    const infoParts = [translate("stored_" + model.status, {}, model.status)];
+    if (model.protected && model.status !== "active") infoParts.push(translate("protected"));
+    infoParts.push(translate("cache_size", { size: formatSize(model.hf_bytes) }));
+    if (model.comfy_bytes) infoParts.push(`ComfyUI ${formatSize(model.comfy_bytes)}`);
+    if (model.last_used) {
+      const date = new Date(model.last_used * 1000).toLocaleString(language);
+      infoParts.push(translate("used_on", { date }));
+    }
+    info.textContent = infoParts.join(" · ");
     info.className = "muted";
     const actions = document.createElement("div");
     actions.className = "storage-actions";
     const pin = document.createElement("button");
     pin.type = "button";
     pin.className = "quiet";
-    pin.textContent = model.pinned ? "Poista säilytysmerkintä" : "Säilytä aina";
+    pin.textContent = model.pinned ? translate("unpin") : translate("pin");
     pin.addEventListener("click", () => changeStorage("pin", { repo: model.repo, pinned: !model.pinned }));
     actions.append(pin);
     if (model.deletable) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "quiet";
-      remove.textContent = "Poista mallipainot";
+      remove.textContent = translate("delete_weights");
       remove.addEventListener("click", () => {
-        if (window.confirm(`Poistetaanko mallin ${model.repo} ladatut revisiot ja hallinnan mallikopiot? Tilaa vapautuu arviolta ${formatSize(model.reclaimable)}.`)) {
+        if (window.confirm(translate("confirm_delete", { repo: model.repo, size: formatSize(model.reclaimable) }))) {
           changeStorage("delete", { repo: model.repo });
         }
       });
@@ -275,9 +337,9 @@ function renderStorage(data) {
   $("#stored-models").replaceChildren(...rows);
   const removed = data.removed[0];
   $("#storage-notice").textContent = [
-    !rows.length && "Välimuistissa ei ole malleja.",
-    data.unknown_comfy_bytes > 0 && `Muut ComfyUI-mallit vievät ${formatSize(data.unknown_comfy_bytes)}.`,
-    removed && `Viimeksi poistettu ${removed.automatic ? "automaattisesti " : ""}${removed.repo}.`,
+    !rows.length && translate("empty_cache"),
+    data.unknown_comfy_bytes > 0 && translate("other_comfy", { size: formatSize(data.unknown_comfy_bytes) }),
+    removed && translate(removed.automatic ? "last_evicted" : "last_removed", { repo: removed.repo }),
   ].filter(Boolean).join(" ");
   renderControls();
 }
@@ -292,11 +354,14 @@ async function loadStorage(action, body) {
     const data = body
       ? await api("/api/storage/" + action, { method: "POST", body: JSON.stringify(body) })
       : await api("/api/storage");
-    if (session === csrf) renderStorage(data);
+    if (session === csrf) {
+      clearText($("#storage-summary"));
+      renderStorage(data);
+    }
   } catch (error) {
     if (session === csrf) {
       if (storageData) $("#automatic-eviction").checked = storageData.automatic;
-      $("#storage-summary").textContent = error.message;
+      setText($("#storage-summary"), () => errorText(error));
     }
   } finally { storagePending = false; renderControls(); }
 }
@@ -313,7 +378,7 @@ $("#stop").addEventListener("click", async () => {
   actionPending = true;
   renderControls();
   try { await api("/api/stop", { method: "POST" }); await refreshStatus(); }
-  catch (error) { feedback(error.message); }
+  catch (error) { feedback(() => errorText(error)); }
   finally { actionPending = false; renderControls(); }
 });
 
@@ -328,25 +393,25 @@ function updateConnection() {
   $("#model-id-field").hidden = project === "comfyui";
   if ($("#model-id").value !== modelId) {
     $("#model-id").value = modelId;
-    $("#model-id-copy-status").textContent = "";
+    clearText($("#model-id-copy-status"));
   }
   $("#copy-model-id").disabled = !modelId;
   const context = modelId ? lastStatus?.context_length : null;
   $("#model-context").hidden = !context;
-  $("#model-context").textContent = context ? `Kontekstiraja ${context.toLocaleString("fi-FI")} tokenia` : "";
+  $("#model-context").textContent = context ? translate("context_limit", { tokens: context }) : "";
   const repo = activeModel || catalog[project][0]?.repo;
   let endpoint, payload;
   if (project === "vllm") {
     endpoint = base + "/chat/completions";
-    payload = { model: repo, messages: [{ role: "user", content: "Hei! Kirjoita lyhyt tervehdys." }], max_tokens: 100 };
-    $("#connection-help").textContent = "Valitse esimerkiksi Clinessa OpenAI-yhteensopiva palvelu ja täytä yllä olevat API-osoite, API-avain ja Model ID.";
+    payload = { model: repo, messages: [{ role: "user", content: translate("chat_example") }], max_tokens: 100 };
+    $("#connection-help").textContent = translate("chat_help");
   } else if (project === "omni") {
     endpoint = base + "/images/generations";
-    payload = { model: repo, prompt: "A small wooden cabin in a Finnish forest", size: "1024x1024", n: 1, response_format: "b64_json" };
-    $("#connection-help").textContent = "Kuvagenerointi käyttää images/generations-rajapintaa. Asiakasohjelman täytyy tukea tätä; pelkkä keskustelurajapinnan tuki ei riitä.";
+    payload = { model: repo, prompt: translate("image_example"), size: "1024x1024", n: 1, response_format: "b64_json" };
+    $("#connection-help").textContent = translate("image_help");
   } else {
     endpoint = base + "system_stats";
-    $("#connection-help").textContent = "Avaa ComfyUI yllä olevasta linkistä. Mallipaketti on ladattu, mutta valitse malli työnkulun lataussolmussa itse. API-työnkulut lähetetään /comfy/prompt-osoitteeseen.";
+    $("#connection-help").textContent = translate("comfy_help");
     $("#example").textContent = `curl '${endpoint}' \\\n  -H 'Authorization: Bearer ${info.key}'`;
     return;
   }
@@ -362,9 +427,9 @@ $("#show-connections").addEventListener("click", async () => {
       connections = result;
     }
     $("#connections").hidden = !$("#connections").hidden;
-    $("#show-connections").textContent = $("#connections").hidden ? "Näytä yhteystiedot" : "Piilota yhteystiedot";
+    $("#show-connections").textContent = $("#connections").hidden ? translate("show_connections") : translate("hide_connections");
     updateConnection();
-  } catch (error) { feedback(error.message); }
+  } catch (error) { feedback(() => errorText(error)); }
 });
 $("#connection-project").addEventListener("change", updateConnection);
 $("#copy-model-id").addEventListener("click", async () => {
@@ -382,11 +447,11 @@ $("#copy-model-id").addEventListener("click", async () => {
     let copied = false;
     try { copied = document.execCommand?.("copy"); } catch { /* Leave the value selected. */ }
     if (!copied) {
-      status.textContent = "Model ID valittu. Kopioi Ctrl+C / Cmd+C.";
+      setText(status, () => translate("model_id_selected"));
       return;
     }
   }
-  if (csrf === session && field.value === value) status.textContent = "Model ID kopioitu.";
+  if (csrf === session && field.value === value) setText(status, () => translate("model_id_copied"));
 });
 $("#copy-example").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#example").textContent); }
@@ -396,16 +461,37 @@ $("#copy-example").addEventListener("click", async () => {
     const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
-    feedback("Esimerkki valittu. Kopioi Ctrl+C / Cmd+C.");
+    feedback(() => translate("example_selected"));
   }
 });
 $("#refresh-logs").addEventListener("click", async () => {
   try {
     const session = csrf;
     const result = await api("/api/logs/" + $("#log-project").value);
-    if (csrf && csrf === session) $("#log-output").textContent = result.logs;
+    if (csrf && csrf === session) {
+      delete $("#log-output").dataset.i18n;
+      $("#log-output").textContent = result.logs;
+    }
   }
-  catch (error) { feedback(error.message); }
+  catch (error) { feedback(() => errorText(error)); }
+});
+
+setLanguage(storedLanguage());
+$("#language").addEventListener("change", (event) => {
+  saveLanguage(event.currentTarget.value);
+  document.querySelectorAll(".card").forEach((card) => {
+    const models = catalog[card.dataset.project] || [];
+    for (const option of card.querySelector("select").options) {
+      const model = models.find((item) => item.id === option.value);
+      option.textContent = model ? modelName(model) : translate("custom_model");
+    }
+    updateNote(card);
+  });
+  $("#show-connections").textContent = translate($("#connections").hidden ? "show_connections" : "hide_connections");
+  if (lastStatus) renderStatus(lastStatus);
+  if (connections) updateConnection();
+  if (storageData) renderStorage(storageData);
+  for (const [element, render] of dynamicText) element.textContent = render();
 });
 
 (async () => {

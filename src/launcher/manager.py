@@ -1,4 +1,4 @@
-"""Docker-toiminnot suoritetaan yhdessä työntekijässä, ilman shell-komentoja."""
+"""Run Docker operations in a single worker without shell commands."""
 
 import fnmatch
 import json
@@ -14,6 +14,7 @@ import httpx
 from docker.errors import ImageNotFound, NotFound
 from huggingface_hub import HfApi, get_hf_file_metadata, hf_hub_download, hf_hub_url
 
+from .messages import Message, message_fields, redact_error
 from .config import LABEL, PROJECTS, load_catalog, validate_repo
 from .storage import BLOB_NAME, DownloadFile, ModelStorage, StorageError, device
 from .vllm_options import QWEN_PARSER_FILE, QWEN_PARSER_MOUNT, engine_options
@@ -32,16 +33,16 @@ class Manager:
         self.operation = threading.Lock()
         self.state_lock = threading.Lock()
         self.state = {"phase": "idle", "project": None, "model": None, "context_length": None,
-                      "message": "Valitse ympäristö ja malli.", "error": None, "busy": False}
+                      "message": Message("select_environment", "Select an environment and model."), "error": None, "busy": False}
         settings.data_dir.mkdir(parents=True, exist_ok=True)
-        # Myös toisen ohjainprosessin käyttö estetään. Yksi ohjain, yksi työntekijä.
+        # The file lock also prevents another controller process from running.
         import fcntl
         self.lock_file = (settings.data_dir / "controller.lock").open("w")
         try:
             fcntl.flock(self.lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             self.lock_file.close()
-            raise RuntimeError("Toinen hallintaprosessi on jo käynnissä.") from exc
+            raise RuntimeError("Another controller process is already running.") from exc
 
     def update(self, **values):
         with self.state_lock:
@@ -53,7 +54,7 @@ class Manager:
         except NotFound:
             return None
         if container.labels.get(LABEL) != project:
-            raise RuntimeError(f"Kontin nimi gpu-starter-{project} on muun kontin käytössä.")
+            raise RuntimeError(f"Another container already uses the name gpu-starter-{project}.")
         return container
 
     def snapshot(self):
@@ -66,40 +67,42 @@ class Manager:
                 state["containers"][project] = container.status if container else "missing"
             active = state.get("project")
             if state["phase"] == "ready" and state["containers"].get(active) != "running":
-                state.update(phase="error", error="Mallipalvelu on pysähtynyt. Tarkista loki.")
+                state.update(phase="error", error=Message("environment_stopped", "The model service stopped. Check the log."))
             if sum(s == "running" for s in state["containers"].values()) > 1:
-                state.update(phase="error", error="Useita ympäristöjä käynnissä. Pysäytä kaikki ennen jatkamista.")
+                state.update(phase="error", error=Message("multiple_environments", "Several environments are running. Stop them all before continuing."))
         except Exception as exc:
-            state.update(phase="error", error=self.settings.redact(exc))
+            state.update(phase="error", error=redact_error(exc, self.settings.redact))
+        for field in ("message", "error"):
+            state.update(message_fields(state.get(field), field, self.settings.redact))
         return state
 
     def select(self, project, model_id=None, custom_repo=None):
         if project not in PROJECTS:
-            raise ValueError("Tuntematon ympäristö.")
+            raise ValueError(Message("unknown_environment", "Unknown environment."))
         if custom_repo:
             if project == "comfyui":
-                raise ValueError("ComfyUI käyttää mallipaketteja.")
+                raise ValueError(Message("comfy_uses_packages", "ComfyUI uses model packages."))
             repo = validate_repo(custom_repo)
             known = next((model for model in self.catalog[project] if model["repo"] == repo), {})
             return {**known, "id": "custom", "name": repo, "repo": repo, "revision": "main"}
         for model in self.catalog[project]:
             if model["id"] == model_id:
                 return model
-        raise ValueError("Valitse malli luettelosta.")
+        raise ValueError(Message("select_model", "Select a model from the list."))
 
     def submit(self, project=None, model_id=None, custom_repo=None):
         model = self.select(project, model_id, custom_repo) if project else None
         if not self.operation.acquire(blocking=False):
-            raise BusyError("Edellinen toiminto on vielä kesken.")
+            raise BusyError(Message("operation_busy", "The previous operation is still in progress."))
         with self.state_lock:
             previous = dict(self.state)
             self.state.update(busy=True, error=None)
             if project:
                 if previous["phase"] != "ready":
                     self.state["phase"] = "checking"
-                self.state["message"] = "Tarkistetaan mallin tarvitsemaa levytilaa…"
+                self.state["message"] = Message("checking_disk_space", "Checking the disk space required by the model…")
             else:
-                self.state.update(phase="stopping", message="Pysäytetään edellinen ympäristö…")
+                self.state.update(phase="stopping", message=Message("stopping_environment", "Stopping the previous environment…"))
         threading.Thread(target=self._work, args=(project, model, previous), daemon=True).start()
 
     def protected_repos(self):
@@ -135,12 +138,12 @@ class Manager:
 
     def require_storage(self):
         if self.settings.demo_mode or getattr(self, "is_demo", False):
-            raise StorageError("Mallien levytilan hallinta on käytettävissä GPU-asennuksessa.")
+            raise StorageError(Message("storage_unavailable", "Model storage management is available in GPU installations."))
 
     def update_storage(self, action, repo=None, enabled=None):
         self.require_storage()
         if not self.operation.acquire(blocking=False):
-            raise BusyError("Edellinen toiminto on vielä kesken.")
+            raise BusyError(Message("operation_busy", "The previous operation is still in progress."))
         try:
             if action == "delete":
                 self.storage.delete(repo, self.protected_repos())
@@ -161,15 +164,15 @@ class Manager:
                 container.stop(timeout=30)
                 container.reload()
                 if container.status not in ("exited", "created", "dead"):
-                    raise RuntimeError(f"Ympäristö {project} ei pysähtynyt. Vaihto keskeytettiin.")
+                    raise RuntimeError(Message("stop_failed", "Could not switch environments because {project} did not stop.", project=project))
 
     def reconcile(self):
-        # Ohjaimen uudelleenkäynnistys ei jatka vanhaa mallia ilman käyttäjän valintaa.
+        # Leave models stopped after a controller restart until the user picks one.
         try:
             self.stop_all()
         except Exception as exc:
-            self.update(phase="error", error=self.settings.redact(exc),
-                        message="Konttien alkutilan tarkistus epäonnistui.")
+            self.update(phase="error", error=redact_error(exc, self.settings.redact),
+                        message=Message("initial_check_failed", "Could not check the initial container state."))
 
     def _work(self, project, model, previous):
         container = None
@@ -181,17 +184,17 @@ class Manager:
                 self.storage.make_room(plan, self.protected_repos())
                 self.storage.record_download({file.repo for file in plan})
             switching = True
-            self.update(phase="stopping", message="Pysäytetään edellinen ympäristö…")
+            self.update(phase="stopping", message=Message("stopping_environment", "Stopping the previous environment…"))
             self.stop_all()
             self.update(project=None, model=None, context_length=None)
             if not project:
-                self.update(phase="idle", message="Kaikki ympäristöt pysäytetty.")
+                self.update(phase="idle", message=Message("environments_stopped", "All environments stopped."))
                 return
             self.update(project=project, model=model, phase="downloading",
-                        message="Valmistellaan ympäristöä ja mallin latausta…")
+                        message=Message("preparing_download", "Preparing the environment and model download…"))
             self.ensure_image(project)
             model_path, revisions = self.download(project, model, plan)
-            self.update(phase="starting", message="Ladataan malli GPU:lle. Odotetaan palvelun vastausta…")
+            self.update(phase="starting", message=Message("starting_model", "Loading the model onto the GPU and waiting for the service…"))
             old = self.get_container(project)
             if old:
                 old.remove()
@@ -208,7 +211,7 @@ class Manager:
             os.replace(temporary, path)
             if plan:
                 self.storage.record_use(revisions)
-            self.update(phase="ready", message="Ympäristö on käyttövalmis.", error=None,
+            self.update(phase="ready", message=Message("environment_ready", "The environment is ready."), error=None,
                         context_length=context_length)
         except Exception as exc:
             cleanup_error = ""
@@ -216,12 +219,12 @@ class Manager:
                 try:
                     container.stop(timeout=10)
                 except Exception as cleanup:
-                    cleanup_error = f" Pysäytys epäonnistui: {cleanup}"
+                    cleanup_error = f" Could not stop the container: {cleanup}"
             if not switching and previous["phase"] == "ready":
-                self.update(phase="ready", error=self.settings.redact(exc), message=previous["message"])
+                self.update(phase="ready", error=redact_error(exc, self.settings.redact), message=previous["message"])
             else:
-                self.update(phase="error", error=self.settings.redact(f"{exc}{cleanup_error}"),
-                            message="Toiminto epäonnistui. Tarkista virhe ja palveluloki.")
+                self.update(phase="error", error=redact_error(exc, self.settings.redact, cleanup_error),
+                            message=Message("operation_failed", "The operation failed. Check the error and service log."))
         finally:
             self.update(busy=False)
             self.operation.release()
@@ -232,8 +235,8 @@ class Manager:
             self.client.images.get(image)
         except ImageNotFound:
             if project == "comfyui":
-                raise RuntimeError("ComfyUI-image puuttuu. Suorita asennus loppuun.")
-            self.update(message=f"Ladataan Docker-image {image}…")
+                raise RuntimeError(Message("missing_comfy_image", "The ComfyUI image is missing. Complete the installation."))
+            self.update(message=Message("downloading_image", "Downloading Docker image {image}…", image=image))
             for event in self.client.api.pull(image, stream=True, decode=True):
                 if event.get("error"):
                     raise RuntimeError(event["error"])
@@ -251,16 +254,16 @@ class Manager:
             if key not in metadata:
                 info = api.model_info(repo, revision=revision, files_metadata=True, timeout=15)
                 if not info.sha or not BLOB_NAME.fullmatch(info.sha) or not info.siblings:
-                    raise StorageError(f"Mallin {repo} tiedostotietoja ei saatu.")
+                    raise StorageError(Message("model_metadata_unavailable", "Could not retrieve file metadata for {repo}.", repo=repo))
                 metadata[key] = info.sha, {file.rfilename: file for file in info.siblings}, bool(getattr(info, "gated", False))
             return metadata[key]
 
         def planned_file(repo, revision, file, gated, target=None):
             name = Path(file.rfilename)
             if name.is_absolute() or ".." in name.parts or "\\" in file.rfilename:
-                raise StorageError(f"Repositoriossa {repo} on virheellinen tiedostopolku.")
+                raise StorageError(Message("invalid_repo_path", "Repository {repo} contains an invalid file path.", repo=repo))
             if file.size is None or file.size < 0:
-                raise StorageError(f"Tiedoston {file.rfilename} kokoa ei saatu. Latausta ei aloitettu.")
+                raise StorageError(Message("file_size_unavailable", "Could not determine the size of {name}. The download was skipped.", name=file.rfilename))
             blob = file.lfs.sha256 if file.lfs else file.blob_id
             if not blob or not BLOB_NAME.fullmatch(blob):
                 blob = None
@@ -272,17 +275,17 @@ class Manager:
                 repo = item["repo"]
                 revision, remote, gated = repo_files(repo, item.get("revision", "main"))
                 if item["file"] not in remote:
-                    raise StorageError(f"Mallitiedostoa {item['file']} ei löytynyt repositoriosta {repo}.")
+                    raise StorageError(Message("model_file_missing", "Model file {name} was missing from {repo}.", name=item['file'], repo=repo))
                 files.append(planned_file(repo, revision, remote[item["file"]], gated, item["target"]))
             if not files:
-                raise StorageError("ComfyUI-paketissa ei ole mallitiedostoja.")
+                raise StorageError(Message("empty_comfy_package", "The ComfyUI package has no model files."))
             return files
         repo = model["repo"]
         revision, remote, gated = repo_files(repo, model.get("revision", "main"))
         patterns = ("*.json", "*.safetensors", "*.model", "*.txt", "*.tiktoken", "*.jinja", "*.vocab", "*.merges")
         files = [file for name, file in remote.items() if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)]
         if not any(file.rfilename.endswith(".safetensors") for file in files):
-            raise ValueError("Mallista ei löytynyt safetensors-painoja. Valitse tuettu julkaisu.")
+            raise ValueError(Message("missing_weights", "The model has no safetensors weights. Select a supported release."))
         return [planned_file(repo, revision, file, gated) for file in files]
 
     def check_access(self, plan):
@@ -303,7 +306,7 @@ class Manager:
             revisions[file.repo] = file.revision
             if file.target is not None and not self.storage.copy_bytes(file):
                 continue
-            self.update(message=f"Ladataan tiedosto {i}/{len(files)}: {file.name}…")
+            self.update(message=Message("downloading_file", "Downloading file {current}/{total}: {name}…", current=i, total=len(files), name=file.name))
             self.storage.check({device(self.storage.cache): self.storage.cache_bytes(file)})
             source = hf_hub_download(file.repo, file.name, revision=file.revision,
                                      cache_dir=str(self.storage.cache), token=self.settings.hf_token or None)
@@ -311,15 +314,15 @@ class Manager:
                 self.storage.check({device(self.storage.comfy): size})
                 target = self.storage.comfy_target(file.target)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                # Kopion täytyy valmistua ennen kuin editori näkee painot.
+                # Expose the weights to the editor only once the copy is complete.
                 temporary = target.with_suffix(".partial")
                 if temporary.is_symlink():
-                    raise StorageError("ComfyUI-mallin väliaikainen polku on virheellinen.")
+                    raise StorageError(Message("invalid_comfy_temp_path", "The temporary path for the ComfyUI model is invalid."))
                 shutil.copyfile(source, temporary)
                 os.replace(temporary, target)
                 marker = target.with_suffix(target.suffix + ".revision")
                 if marker.is_symlink():
-                    raise StorageError("ComfyUI-mallin latausmerkintä on virheellinen.")
+                    raise StorageError(Message("invalid_comfy_download_marker", "The ComfyUI model download marker is invalid."))
                 marker.write_text(file.identity)
         if project == "comfyui":
             return "", revisions
@@ -379,14 +382,14 @@ class Manager:
             while time.monotonic() < deadline:
                 container.reload()
                 if container.status != "running":
-                    raise RuntimeError("Malliprosessi pysähtyi ennen käyttövalmiutta. Katso loki.")
+                    raise RuntimeError(Message("model_exit", "The model process stopped during startup. Check the log."))
                 try:
                     if client.get(url).status_code == 200:
                         return self.reported_context_length(client, project)
                 except httpx.HTTPError:
                     pass
                 time.sleep(3)
-        raise TimeoutError("Käynnistyksen aikaraja ylittyi. Tarkista loki ja START_TIMEOUT.")
+        raise TimeoutError(Message("startup_timeout", "Startup timed out. Check the log and START_TIMEOUT."))
 
     def reported_context_length(self, client, project):
         if project == "comfyui":
@@ -409,12 +412,12 @@ class Manager:
 
     def logs(self, project):
         if project not in PROJECTS:
-            raise ValueError("Tuntematon ympäristö.")
+            raise ValueError(Message("unknown_environment", "Unknown environment."))
         container = self.get_container(project)
-        return self.settings.redact(container.logs(tail=120).decode(errors="replace")) if container else "Ei lokia."
+        return self.settings.redact(container.logs(tail=120).decode(errors="replace")) if container else "No log available."
 
     def prepare(self):
-        """Asennuksessa luodaan kaikki ympäristöt pysäytettyinä. Ei mallilatauksia."""
+        """Create all environments in the stopped state without downloading models."""
         self.stop_all()
         for project in PROJECTS:
             self.ensure_image(project)

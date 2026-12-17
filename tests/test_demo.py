@@ -41,11 +41,17 @@ def test_demo_switches_one_environment_at_a_time(demo):
 def test_demo_failure_can_be_retried(demo):
     demo.submit("vllm", custom_repo="demo/fail")
     finish(demo)
-    assert demo.state["phase"] == "error"
+    failed = demo.snapshot()
+    assert failed["phase"] == "error"
+    assert failed["message_key"] == "operation_failed"
+    assert failed["error_key"] == "demo_download_failed"
     demo.submit("vllm", "qwen-small")
     finish(demo)
-    assert demo.state["phase"] == "ready"
-    assert "ESIKATSELU" in demo.logs("vllm")
+    ready = demo.snapshot()
+    assert ready["phase"] == "ready"
+    assert ready["message_key"] == "environment_ready"
+    assert ready["error"] is None and "error_key" not in ready
+    assert "PREVIEW" in demo.logs("vllm")
 
 
 def test_demo_uses_real_login_but_never_proxies_model_requests(demo, settings):

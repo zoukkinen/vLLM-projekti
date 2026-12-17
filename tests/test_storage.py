@@ -60,7 +60,7 @@ def test_rejected_preflight_keeps_the_current_model_running(manager, monkeypatch
     current = manager.catalog["vllm"][0]
     old = FakeContainer("vllm", manager.client.containers.events, "running")
     manager.client.containers.items["gpu-starter-vllm"] = old
-    manager.update(project="vllm", model=current, phase="ready", message="Mallipalvelu vastaa.")
+    manager.update(project="vllm", model=current, phase="ready", message="The model service is responding.")
     repo = "Qwen/Qwen2.5-Coder-32B-Instruct"
     file = DownloadFile(repo, REVISION, "weight.safetensors", 20 * BLOCK, BLOB)
     monkeypatch.setattr(manager, "plan_download", lambda *args: (file,))
@@ -71,7 +71,7 @@ def test_rejected_preflight_keeps_the_current_model_running(manager, monkeypatch
     assert not manager.client.containers.events
     assert manager.state["phase"] == "ready"
     assert manager.state["model"] == current
-    assert "Levytila ei riitä" in manager.state["error"]
+    assert "Insufficient disk space" in manager.state["error"]
 
 
 def test_automatic_eviction_uses_oldest_and_keeps_protected_files(storage, monkeypatch):
@@ -106,7 +106,7 @@ def test_impossible_download_deletes_nothing_and_shared_links_are_not_counted(st
     free_space(monkeypatch, RESERVE)
     assert not allocations([cached], reclaimable=True)
     file = DownloadFile("custom/new", REVISION, "weight.safetensors", BLOCK, BLOB)
-    with pytest.raises(StorageError, match="Levytila ei riitä"):
+    with pytest.raises(StorageError, match="Insufficient disk space"):
         storage.make_room([file], set())
     assert cached.exists()
     assert held.exists()
@@ -122,7 +122,7 @@ def test_insufficient_space_keeps_all_candidates(storage, monkeypatch):
     free_space(monkeypatch, RESERVE)
     file = DownloadFile("custom/new", REVISION, "weight.safetensors", 3 * BLOCK, BLOB)
     assert storage.preview([file], set())["remaining_bytes"] == BLOCK
-    with pytest.raises(StorageError, match="Levytila ei riitä"):
+    with pytest.raises(StorageError, match="Insufficient disk space"):
         storage.make_room([file], set())
     assert oldest.exists() and newer.exists()
 
@@ -202,10 +202,10 @@ def test_gated_download_is_checked_before_eviction_or_model_switch(manager, monk
     monkeypatch.setattr(manager.storage, "make_room", lambda *args: pytest.fail("Eviction before authorization"))
 
     def denied(*args, **kwargs):
-        raise StorageError("Mallin käyttöoikeus puuttuu")
+        raise StorageError("No access to the model")
 
     monkeypatch.setattr("launcher.manager.get_hf_file_metadata", denied)
     manager.submit("omni", "flux-schnell")
     wait_finished(manager)
-    assert "käyttöoikeus puuttuu" in manager.state["error"]
+    assert "No access" in manager.state["error"]
     assert not manager.client.containers.events

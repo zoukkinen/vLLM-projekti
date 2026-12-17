@@ -20,7 +20,7 @@ class FakeContainer:
     def stop(self, timeout):
         self.events.append(("stop", self.project))
         if self.fail_stop:
-            raise RuntimeError("Pysäytys epäonnistui")
+            raise RuntimeError("Stop failed")
         self.status = "exited"
 
     def start(self):

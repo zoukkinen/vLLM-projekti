@@ -36,7 +36,7 @@ def test_lock_expires_and_gives_actual_remaining_seconds():
     error = fail(limiter)
     assert error.status_code == 429
     assert error.headers["Retry-After"] == "18"
-    # Lukituksen aikaiset pyynnöt eivät pidennä lukkoa.
+    # Requests during the lockout do not extend it.
     now[0] = 160.0
     limiter.authenticate("client", "correct", "correct")
     assert not limiter.failures

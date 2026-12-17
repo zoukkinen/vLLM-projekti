@@ -9,12 +9,14 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
+from .messages import Message, exception_message, message_fields, redact_error
 from .config import PROJECTS, Settings
 from .auth import LoginLimiter
 from .manager import BusyError, Manager
@@ -70,6 +72,14 @@ def create_app(settings=None, manager=None):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     login_limiter = LoginLimiter()
 
+    @app.exception_handler(HTTPException)
+    async def app_http_exception(request, exc):
+        metadata = message_fields(exc.detail, "error")
+        if not metadata:
+            return await http_exception_handler(request, exc)
+        return JSONResponse({"detail": str(exc.detail), **metadata},
+                            status_code=exc.status_code, headers=exc.headers)
+
     def signature(value):
         s = app.state.settings
         return hmac.new((s.session_secret + s.password).encode(), value.encode(), hashlib.sha256).hexdigest()
@@ -85,14 +95,14 @@ def create_app(settings=None, manager=None):
     def require_session(request):
         token = request.cookies.get("session", "")
         if not session_valid(token):
-            raise HTTPException(401, "Kirjaudu sisään.")
+            raise HTTPException(401, Message("login_required", "Sign in."))
         return token
 
     def require_mutation(request):
         token = require_session(request)
         csrf = request.headers.get("x-csrf-token", "")
         if not hmac.compare_digest(signature("csrf:" + token), csrf):
-            raise HTTPException(403, "Virheellinen CSRF-tunniste. Päivitä sivu.")
+            raise HTTPException(403, Message("invalid_csrf", "Invalid CSRF token. Refresh the page."))
 
     def bearer_valid(request, project):
         expected = "Bearer " + app.state.settings.key_for(project)
@@ -122,7 +132,7 @@ def create_app(settings=None, manager=None):
     @app.post("/api/login")
     def login(body: Login, request: Request):
         ip = request.client.host if request.client else "unknown"
-        # Ei luoteta asiakkaan X-Forwarded-For-otsakkeeseen.
+        # Ignore client-supplied X-Forwarded-For headers.
         login_limiter.authenticate(ip, body.password, app.state.settings.password)
         value = f"{int(time.time()) + 8 * 3600}:{secrets.token_urlsafe(24)}"
         token = value + "." + signature(value)
@@ -161,11 +171,11 @@ def create_app(settings=None, manager=None):
         try:
             return getattr(manager, method)(*args)
         except BusyError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, exception_message(exc)) from exc
         except (StorageError, ValueError) as exc:
-            raise HTTPException(400, manager.settings.redact(exc)) from exc
+            raise HTTPException(400, redact_error(exc, manager.settings.redact)) from exc
         except Exception as exc:
-            raise HTTPException(502, manager.settings.redact(exc)) from exc
+            raise HTTPException(502, redact_error(exc, manager.settings.redact)) from exc
 
     @app.get("/api/storage")
     def storage(request: Request):
@@ -198,9 +208,9 @@ def create_app(settings=None, manager=None):
         try:
             app.state.manager.submit(body.project, body.model_id, body.custom_repo)
         except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+            raise HTTPException(400, exception_message(exc)) from exc
         except BusyError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, exception_message(exc)) from exc
         return {"accepted": True}
 
     @app.post("/api/stop", status_code=202)
@@ -209,7 +219,7 @@ def create_app(settings=None, manager=None):
         try:
             app.state.manager.submit()
         except BusyError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, exception_message(exc)) from exc
         return {"accepted": True}
 
     @app.get("/api/logs/{project}")
@@ -218,9 +228,9 @@ def create_app(settings=None, manager=None):
         try:
             return {"logs": app.state.manager.logs(project)}
         except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+            raise HTTPException(400, exception_message(exc)) from exc
         except Exception as exc:
-            raise HTTPException(502, app.state.settings.redact(exc)) from exc
+            raise HTTPException(502, redact_error(exc, app.state.settings.redact)) from exc
 
     @app.get("/api/connections")
     def connections(request: Request):
@@ -231,16 +241,16 @@ def create_app(settings=None, manager=None):
 
     def active_project(expected=None):
         if getattr(app.state.manager, "is_demo", False):
-            raise HTTPException(501, "Esikatselussa ei ole oikeaa mallipalvelua tai ComfyUI-editoria.")
+            raise HTTPException(501, Message("demo_service_unavailable", "The preview has no live model service or ComfyUI editor."))
         with app.state.manager.state_lock:
             state = dict(app.state.manager.state)
         project = state.get("project")
         if state["phase"] != "ready" or (expected and project != expected):
-            raise HTTPException(503, "Valittu ympäristö ei ole vielä käyttövalmis.")
+            raise HTTPException(503, Message("environment_not_ready", "The selected environment is still preparing."))
         return project
 
     async def proxy(request, project, path):
-        # Kiinteä Docker-kohde; asiakas ei saa valita hostia tai välittää tunnuksia.
+        # Forward to a fixed Docker destination and strip client credentials.
         base = app.state.manager.upstream(project)
         url = httpx.URL(base + "/" + path.lstrip("/"), query=request.url.query.encode())
         client = httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10), trust_env=False)
@@ -250,7 +260,7 @@ def create_app(settings=None, manager=None):
                                          headers=headers, content=request.stream()), stream=True)
         except httpx.HTTPError:
             await client.aclose()
-            raise HTTPException(502, "Mallipalveluun ei saada yhteyttä.")
+            raise HTTPException(502, Message("upstream_unreachable", "Could not connect to the model service."))
 
         async def stream():
             try:
@@ -261,17 +271,17 @@ def create_app(settings=None, manager=None):
                 await client.aclose()
 
         response_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_HEADERS}
-        # ComfyUI:n suhteelliset polut säilyttävät /comfy/-etuliitteen.
+        # Preserve the /comfy/ prefix for relative ComfyUI redirects.
         if response_headers.get("location", "").startswith("/") and project == "comfyui":
             response_headers["location"] = "/comfy" + response_headers["location"]
         return StreamingResponse(stream(), status_code=upstream.status_code, headers=response_headers)
 
     @app.api_route("/v1/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"])
     async def model_api(path: str, request: Request):
-        # Virheellinen avain saa aina 401:n myös ympäristön ollessa sammutettu.
+        # An invalid key returns 401 even when the environment is stopped.
         authorized = [p for p in ("vllm", "omni") if bearer_valid(request, p)]
         if not authorized:
-            raise HTTPException(401, "Virheellinen API-avain.")
+            raise HTTPException(401, Message("invalid_api_key", "Invalid API key."))
         project = active_project(authorized[0])
         return await proxy(request, project, "v1/" + path)
 
@@ -279,11 +289,11 @@ def create_app(settings=None, manager=None):
     async def comfy_api(path: str, request: Request):
         if not bearer_valid(request, "comfyui"):
             require_session(request)
-            # ComfyUI ei lisää hallinnan CSRF-otsaketta. Strict-eväste ja Origin tarkistetaan.
+            # ComfyUI omits the controller's CSRF header. Check the Strict cookie and Origin.
             if request.method not in ("GET", "HEAD"):
                 origin = request.headers.get("origin", "")
                 if urlsplit(origin).netloc != request.headers.get("host"):
-                    raise HTTPException(403, "Pyyntö on sallittu vain samasta alkuperästä.")
+                    raise HTTPException(403, Message("same_origin_required", "Only same-origin requests are allowed."))
         active_project("comfyui")
         return await proxy(request, "comfyui", path)
 

@@ -11,6 +11,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .messages import Message
 from .config import validate_repo
 
 
@@ -134,7 +135,7 @@ class ModelStorage:
 
     def set_pinned(self, repo, pinned):
         if repo not in self.inventory()[0]:
-            raise StorageError("Mallia ei löydy välimuistista.")
+            raise StorageError(Message("model_not_cached", "The model was not found in the cache."))
         data = self.settings()
         data["models"].setdefault(repo, {})["pinned"] = pinned
         self.save(data)
@@ -159,7 +160,7 @@ class ModelStorage:
     def comfy_target(self, relative):
         target = self.comfy / relative
         if not target.resolve().is_relative_to(self.comfy.resolve()) or target.is_symlink():
-            raise StorageError("ComfyUI-mallin kohdepolku on virheellinen.")
+            raise StorageError(Message("invalid_comfy_target", "The destination path for the ComfyUI model is invalid."))
         return target
 
     def volumes(self):
@@ -285,10 +286,10 @@ class ModelStorage:
     def delete(self, repo, protected, disks=None):
         entry = self.inventory()[0].get(repo)
         if not entry or not entry.can_delete(protected):
-            raise StorageError("Mallia ei voi poistaa. Tarkista käyttötila ja säilytysasetus.")
+            raise StorageError(Message("model_cannot_delete", "The model cannot be deleted. Check its status and whether it is pinned."))
         automatic = disks is not None
         if automatic and (not entry.managed or entry.partial or not entry.last_used):
-            raise StorageError("Vain tunnistetun valmiin mallin voi poistaa automaattisesti.")
+            raise StorageError(Message("model_cannot_evict", "Automatic deletion requires a recognized, complete model."))
         data = self.settings()
         # Clear usage first so an interrupted deletion cannot be treated as a complete model.
         data["models"].setdefault(repo, {}).pop("last_used", None)
@@ -375,7 +376,7 @@ class ModelStorage:
     def check(self, needed):
         shortage = sum(self.fit(needed).values())
         if shortage:
-            raise StorageError(f"Levytila ei riitä. Lataukselta puuttuu {shortage / GIB:.1f} GiB (mukana 10 GiB varatila).")
+            raise StorageError(Message("disk_full", "Insufficient disk space. The download needs {shortage:.1f} GiB more (including the 10 GiB reserve).", shortage=round(shortage / GIB, 1)))
 
     def make_room(self, files, protected):
         needed = self.requirements(files)

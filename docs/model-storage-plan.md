@@ -1,50 +1,50 @@
-# Mallien levytilan hallinta
+# Model storage management plan
 
-Hyväksytty lähtökohta on 10 GiB:n varatila ja poistamisen aloittaminen pisimpään käyttämättömänä olleesta mallista. Toteutus tehdään omassa Git-haarassa.
+The agreed starting point reserves 10 GiB of free space and removes the least recently used model first. Implementation takes place on a dedicated Git branch.
 
-## Miksi tätä tarvitaan
+## Motivation
 
-Qwen Coder 32B:n lataus keskeytettiin ensimmäisellä GPU-palvelimella, koska noin 65,5 Gt:n mallipainot eivät mahtuneet levylle. Keskeytyksen jälkeen mallia oli välimuistissa 41,9 Gt ja palvelimella oli vapaana 5,9 Gt. Luvut ovat päivityshetkeltä. Hallinnan pitäisi havaita tällainen tilanne ennen latauksen aloittamista ja auttaa päättämään, mitä tallennetaan.
+The Qwen Coder 32B download on the first GPU server stopped because the disk could not hold about 65.5 GB of model weights. At that point 41.9 GB was cached and 5.9 GB was free. The dashboard should detect this situation before starting a download and help the operator decide which models to keep.
 
-Hugging Face -lataukset ovat `/hf/hub`-välimuistissa. ComfyUI:n valmistelemasta mallipainosta tehdään lisäksi kopio `/comfy-models`-hakemistoon. Nämä Docker-volumet voivat olla samalla levyllä tai eri levyillä. Mallin tilantarve riippuu siis sekä ladattavista tiedostoista että mahdollisista paikallisista kopioista. [Nykyinen ylläpito-ohje](operations.md#pysyvät-tiedot-ja-päivitys)
+Hugging Face downloads go into the `/hf/hub` cache. Preparing ComfyUI weights also creates a copy in `/comfy-models`. These Docker volumes can share a disk or use separate disks. A model's space requirements include both downloads and any local copies. [Current operations guide](operations.md#persistent-data-and-upgrades)
 
-## Käyttöliittymä
+## Dashboard
 
-Hallintaan lisätään **Levytila ja mallit** -osio. Siinä näkyvät:
+Add a **Disk space and models** section showing:
 
-- Mallilevyn vapaa ja kokonaiskapasiteetti sekä mallien käyttämä tila. Jos välimuisti ja ComfyUI:n mallihakemisto ovat eri levyillä, niiden luvut näytetään erikseen. Samalla levyllä olevaa vapaata tilaa ei lasketa kahteen kertaan.
-- Mallin nimi tai Hugging Face -tunniste, levyltä varattu tila, viimeisin käyttö ja tila. Tilat ovat **käytössä**, **valmis**, **keskeneräinen** ja **tunnistamatta**. Mallin tiedoissa voi nähdä, paljonko tilaa on latausvälimuistissa ja paljonko ComfyUI:n mallikopiossa.
-- Valitun mallin jäljellä oleva arvioitu lataus- ja kopiointitarve. Jos mallille ei ole riittävästi tilaa, hallinta näyttää paljonko tilaa puuttuu ja mitkä tallennetut mallit voisivat vapauttaa sitä.
+- Free and total capacity on model disks and the space used by models. Show the cache and ComfyUI model directory separately when they use different disks. Count free space once when they share a disk.
+- Model name or Hugging Face ID, occupied disk space, last use, and status. Statuses are **active**, **ready**, **incomplete**, and **unrecognized**. Show separate space figures for the download cache and any ComfyUI copy in the model details.
+- Estimated remaining download and copy space for the selected model. If the model won't fit, show the shortfall and which stored models could free space.
 
-Esimerkiksi aiemman Qwen-latauksen kohdalla hallinta olisi näyttänyt mallista noin 42 Gt olevan jo levyllä, noin 24 Gt olevan jäljellä ja vapaata tilaa olevan noin 6 Gt. Osittain ladattu malli näkyisi luettelossa omalla tilallaan.
+In the earlier Qwen case, the dashboard would have shown about 42 GB cached, about 24 GB left to download, and about 6 GB free. The partially downloaded model would have appeared in the list with its own status.
 
-## Latauksen tilatarkistus
+## Check space before downloading
 
-1. Selvitä valitun mallirevision tiedostot ja koot Hugging Facesta ennen latausta. Arvioi jäljellä oleva tila levyltä löytyvien tiedostojen ja jatkettavien latausten perusteella. Laske ComfyUI:n mahdollinen toinen kopio ja kopioinnin aikainen huipputarve mukaan.
-2. Vertaa tarvetta sen levyn vapaaseen tilaan, jolle tiedostot kirjoitetaan. Ehdotettu lähtöarvo on **10 GiB:n varatila** mallilevyä kohti. Jo valmiiksi ladatun mallin voi käynnistää ilman varatilan täyttymistä, jos käynnistys ei edellytä uutta mallilatausta.
-3. Tee tarkistus ennen nykyisen ympäristön pysäytystä, jotta riittämätön levytila ei keskeytä käynnissä olevaa käyttöä. Tarkista tila uudelleen juuri ennen suurten tiedostojen lataamista ja kopiointia. Jos arviota ei pystytä laskemaan luotettavasti, näytä tiedon puute ja jätä automaattinen poisto väliin. Käsittele kirjoituksen aikana ilmenevä levytilavirhe niin, että latausta voi jatkaa myöhemmin.
+1. Query Hugging Face for the selected revision's files and sizes. Estimate remaining space based on files already on disk and resumable downloads. Include a potential second copy for ComfyUI and peak space while copying.
+2. Compare the estimate with free space on the destination disk. Start with a **10 GiB reserve** per model disk. Allow cached models to start when below the reserve if startup requires no new downloads.
+3. Check before stopping the current environment so a shortfall does not interrupt an active model. Recheck just before downloading or copying large files. If the estimate is unreliable, show that information is unavailable and skip automatic deletion. Handle out-of-space write failures so downloads can resume later.
 
-## Poiston säännöt
+## Deletion rules
 
-Ehdotus on aloittaa **käsin tehtävällä poistolla**, jossa hallinta näyttää mallin ja vapautuvan tilan arvion ennen vahvistusta. Keskeneräisen latauksen voi tarvittaessa poistaa erikseen, kun lataus on pysähtynyt. Valmiiden mallien **automaattinen poisto** lisätään valinnaiseksi asetukseksi. Se on oletuksena pois päältä ja toimii vain uuden latauksen tilatarkistuksen yhteydessä.
+Start with **manual deletion**. Show the model and estimated space to be freed before confirmation. Allow cleanup of an incomplete download once it has stopped. Offer **automatic deletion** of complete models as an opt-in setting. It defaults to off and runs only during a new download's space check.
 
-- **Vanhin** tarkoittaa ehdotuksessa mallia, jonka viimeisimmästä onnistuneesta käyttöönotosta on kulunut pisin aika. Näin paljon käytetty vanha malli säilyy. Kirjaa käyttöönottoaika mallikohtaisesti. Merkitse aiemmat mallit, joiden historiaa ei tunneta, ja jätä ne automatiikan ulkopuolelle, kunnes niiden tila ja käyttö on selvitetty.
-- Automaattinen poisto koskee vain varmasti tunnistettuja hallinnan lataamia valmiita malleja. Käytössä oleva malli, juuri valittu malli ja keskeneräiset lataukset suojataan. Käyttäjä voi lisäksi valita mallille **Säilytä aina**. Käyttäjän itse kopioimat painot sekä ComfyUI:n työnkulut, syötteet ja tuotokset säilyvät.
-- Poista vain sen verran vanhimpia kelvollisia malleja kuin lataus ja varatila edellyttävät. Laske ensin, riittäisivätkö poistot kyseisellä levyllä. Jos tila ei riittäisi edes kaikkien kelvollisten mallien poistolla, jätä kaikki paikalleen ja näytä jäljelle jäävä tilantarve.
-- Pidä yhteiset painot, jos toinen jäljelle jäävä revisio tai malli viittaa niihin. Poista ComfyUI:n kopio vain, jos se voidaan yhdistää hallinnan latausmerkintään ja se vapauttaa tilaa tarvittavalta levyltä. Tarkista todellinen vapaa tila jokaisen poiston jälkeen ja näytä käyttäjälle, mitä poistettiin.
+- **Oldest** means the model whose last successful start was longest ago. This keeps older but frequently used models. Record start times per model. Identify existing models with unknown history and exclude them from automatic deletion until their status and usage history are known.
+- Only allow automatic deletion of positively identified, complete models downloaded by the dashboard. Protect the active model, the selected model, and incomplete downloads. Users can also pin a model. Keep manually copied weights and ComfyUI workflows, inputs, and outputs.
+- Remove only enough eligible models, starting with the oldest, to fit the download and reserve. First check whether the deletions would free enough on the affected disk. If deleting every eligible model would still leave a shortfall, leave them in place and show the remaining space needed.
+- Keep shared weights while another retained revision or model references them. Delete a ComfyUI copy only if it can be traced to a managed download and will free space on the affected disk. Recheck actual free space after each deletion and show which models were removed.
 
-## Toteutusjärjestys
+## Implementation sequence
 
-1. **Näkymä ja tilatarkistus.** Hallinnan taustapalvelu lukee levytilan ja olemassa olevan välimuistin. Tiedot tarjotaan kirjautuneelle käyttöliittymälle. Mallin käynnistys näyttää arviot ja pysähtyy ajoissa, jos tila ei riitä.
-2. **Käsin tehtävä poisto.** Toteuta poisto samoilla tunnistus- ja suojaussäännöillä kuin tuleva automatiikka. Käytä mallien käynnistyksen ja pysäytyksen nykyistä toimintolukkoa, jotta poisto ja mallinvaihto eivät voi muuttaa samoja tiedostoja samanaikaisesti.
-3. **Valinnainen automatiikka.** Lisää säilytettävien mallien merkintä, käyttöhistoria ja poistotapahtumat. Käytä samaa poistotoimintoa kuin käsin poistettaessa. Säilytä asetukset ja käyttöhistoria hallinnan nykyisessä state-volumessa.
+1. **Dashboard and space checks.** Read free space and existing cache data in the backend and expose it to authenticated users. Show estimates and reject starts if the model won't fit.
+2. **Manual deletion.** Use the same recognition and protection rules as automatic deletion. Reuse the start and stop operation lock so deletion and model switching cannot modify the same files concurrently.
+3. **Optional automatic deletion.** Add pinning, usage history, and deletion events. Reuse the manual deletion operation. Store settings and usage history in the existing dashboard state volume.
 
-## Hyväksymistestit
+## Acceptance tests
 
-- Olemassa olevat mallit ja osittaiset lataukset näkyvät päivityksen jälkeen. Jaetun levyn vapaa tila näkyy kerran. Eri levyillä lataus- ja kopiointitarve kohdistetaan oikein.
-- Aiemman Qwen-tapauksen kaltainen lataus torjutaan ennen kuin se täyttää levyn tai pysäyttää käytössä olevan mallin. Osittaisen latauksen voi jatkaa, kun tilaa on riittävästi.
-- Automaattinen poisto on oletuksena pois päältä. Käytössä ollessaan se valitsee vanhimman kelvollisen mallin ja lopettaa heti, kun tilaa on riittävästi. Jos poistot eivät riittäisi, yksikään malli ei poistu.
-- Käynnissä oleva, säilytettävä, keskeneräinen tai tunnistamaton malli ei poistu automaattisesti. Jaetut tiedostot, käyttäjän omat painot ja ComfyUI:n tuotokset säilyvät. Keskeytyneen poiston jälkeen näkymä vastaa levyn todellista sisältöä.
-- Testaa ilmenevät poisto- ja levytilavirheet ensin keinotekoisella välimuistilla ja testilevyllä. GPU-palvelimella aloitetaan levytilan ja malliluettelon lukutarkistuksesta.
+- Existing models and partial downloads appear after upgrading. On a shared disk, count free space once. On separate disks, attribute download and copy estimates to the correct disk.
+- Reject a download like the Qwen example before it fills the disk or stops the active model. Resume partial downloads once enough space is available.
+- Automatic deletion is off by default. When enabled it picks the least recently used eligible model and stops as soon as enough space is available. If deletions would be insufficient, keep all models.
+- Automatic deletion protects active, pinned, incomplete, and unrecognized models. Shared files, manually copied weights, and ComfyUI outputs are preserved. After an interrupted deletion, the dashboard reflects the disk's actual contents.
+- Test deletion and disk space errors using a synthetic cache and scratch disk first. On the GPU server, begin with read-only checks of free space and the model list.
 
-Valinnainen automatiikka sisältyy samaan toteutukseen käsin tehtävän poiston kanssa. Se otetaan käyttöön hallinnasta erikseen.
+Optional automatic deletion is included in the same implementation as manual deletion. Enable it separately in the dashboard.
